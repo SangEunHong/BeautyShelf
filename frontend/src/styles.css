@@ -472,6 +472,20 @@ tr:last-child td {
   padding: 7px 10px;
 }
 
+.connection-code-box {
+  background: #f4f2ec;
+  border: 1px solid #deddd7;
+  border-radius: 8px;
+  display: grid;
+  gap: 8px;
+  padding: 18px;
+}
+
+.connection-code-box strong {
+  font-size: 28px;
+  letter-spacing: 0;
+}
+
 .form-grid {
   display: grid;
   gap: 16px;

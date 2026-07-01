@@ -16,6 +16,9 @@ public interface ProductUnitRepository extends JpaRepository<ProductUnit, Long> 
     @EntityGraph(attributePaths = {"product", "product.category", "product.units"})
     Optional<ProductUnit> findByIdAndProductUserId(Long id, Long userId);
 
+    @EntityGraph(attributePaths = {"product", "product.category"})
+    List<ProductUnit> findByProductUserId(Long userId);
+
     List<ProductUnit> findByProductIdAndProductUserIdOrderByIdAsc(Long productId, Long userId);
 
     @Modifying

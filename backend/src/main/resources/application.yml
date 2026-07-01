@@ -43,3 +43,7 @@ app:
     redirect-uri: ${KAKAO_REDIRECT_URI:http://localhost:5173/auth/kakao/callback}
     auth-base-url: ${KAKAO_AUTH_BASE_URL:https://kauth.kakao.com}
     api-base-url: ${KAKAO_API_BASE_URL:https://kapi.kakao.com}
+    chatbot:
+      channel-url: ${KAKAO_CHATBOT_CHANNEL_URL:https://pf.kakao.com}
+  web:
+    app-url: ${WEB_APP_URL:http://localhost:5173}

@@ -43,6 +43,8 @@ public class SecurityConfig {
                     "/api/auth/login",
                     "/api/auth/kakao/login",
                     "/api/auth/kakao/callback",
+                    "/api/chatbot/kakao/skill",
+                    "/api/chatbot/kakao/channel-url",
                     "/swagger-ui.html",
                     "/swagger-ui/**",
                     "/v3/api-docs/**"

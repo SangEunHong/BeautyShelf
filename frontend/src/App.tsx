@@ -2,6 +2,7 @@ import { BrowserRouter, Link, Route, Routes } from 'react-router-dom';
 import { ProtectedRoute } from './auth/ProtectedRoute';
 import { getSavedUser, isAuthenticated, logout } from './auth/authStore';
 import { CategoriesPage } from './pages/CategoriesPage';
+import { ChatbotPage } from './pages/ChatbotPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { KakaoCallbackPage } from './pages/KakaoCallbackPage';
 import { LoginPage } from './pages/LoginPage';
@@ -33,6 +34,7 @@ export default function App() {
               <Link to="/products">Products</Link>
               <Link to="/notifications">Notifications</Link>
               <Link to="/statistics">Statistics</Link>
+              <Link to="/chatbot">Chatbot</Link>
               <Link to="/categories">Categories</Link>
               <span>{user.nickname}</span>
               <button type="button" onClick={handleLogout}>
@@ -59,6 +61,7 @@ export default function App() {
           <Route element={<ProductDetailPage />} path="/products/:productId" />
           <Route element={<NotificationsPage />} path="/notifications" />
           <Route element={<StatisticsPage />} path="/statistics" />
+          <Route element={<ChatbotPage />} path="/chatbot" />
           <Route element={<CategoriesPage />} path="/categories" />
         </Route>
       </Routes>
