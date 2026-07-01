@@ -1,0 +1,11 @@
+backend/build/
+backend/bin/
+backend/.gradle/
+backend/src/main/resources/application-secret.yml
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+.env
+.env.local
+*.log
+*.tsbuildinfo

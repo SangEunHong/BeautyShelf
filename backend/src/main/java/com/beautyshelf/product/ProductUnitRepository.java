@@ -1,0 +1,32 @@
+package com.beautyshelf.product;
+
+import java.util.List;
+import java.util.Optional;
+import org.springframework.data.jpa.repository.EntityGraph;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+public interface ProductUnitRepository extends JpaRepository<ProductUnit, Long> {
+
+    @EntityGraph(attributePaths = {"product", "product.user", "product.category"})
+    List<ProductUnit> findByUsageStatusIn(List<UsageStatus> usageStatuses);
+
+    @EntityGraph(attributePaths = {"product", "product.category", "product.units"})
+    Optional<ProductUnit> findByIdAndProductUserId(Long id, Long userId);
+
+    List<ProductUnit> findByProductIdAndProductUserIdOrderByIdAsc(Long productId, Long userId);
+
+    @Modifying
+    @Query("""
+        delete from ProductUnit unit
+        where unit.id = :unitId
+        and unit.product.id in (
+            select product.id
+            from Product product
+            where product.user.id = :userId
+        )
+        """)
+    int deleteByIdAndUserId(@Param("unitId") Long unitId, @Param("userId") Long userId);
+}

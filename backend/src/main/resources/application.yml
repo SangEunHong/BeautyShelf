@@ -1,0 +1,45 @@
+spring:
+  application:
+    name: beautyshelf
+  config:
+    import: optional:application-secret.yml
+  datasource:
+    url: ${DB_URL:jdbc:mysql://localhost:3306/beautyshelf?serverTimezone=Asia/Seoul&characterEncoding=UTF-8}
+    username: ${DB_USERNAME:beautyshelf}
+    password: ${DB_PASSWORD:}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        format_sql: true
+    open-in-view: false
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+
+server:
+  port: ${SERVER_PORT:8080}
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+
+app:
+  cors:
+    allowed-origins: ${FRONTEND_ORIGIN:http://localhost:5173}
+  jwt:
+    secret: ${JWT_SECRET:}
+    expiration-millis: ${JWT_EXPIRATION_MILLIS:3600000}
+  naver:
+    shopping:
+      client-id: ${NAVER_CLIENT_ID:}
+      client-secret: ${NAVER_CLIENT_SECRET:}
+      base-url: ${NAVER_SHOPPING_BASE_URL:https://openapi.naver.com}
+  kakao:
+    rest-api-key: ${KAKAO_REST_API_KEY:}
+    client-secret: ${KAKAO_CLIENT_SECRET:}
+    redirect-uri: ${KAKAO_REDIRECT_URI:http://localhost:5173/auth/kakao/callback}
+    auth-base-url: ${KAKAO_AUTH_BASE_URL:https://kauth.kakao.com}
+    api-base-url: ${KAKAO_API_BASE_URL:https://kapi.kakao.com}
