@@ -1,7 +1,9 @@
 package com.beautyshelf.chatbot;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import java.util.Map;
 
+@JsonIgnoreProperties(ignoreUnknown = true)
 public record KakaoSkillRequest(
     Intent intent,
     UserRequest userRequest
@@ -36,18 +38,25 @@ public record KakaoSkillRequest(
         return value != null && !value.isBlank();
     }
 
+    @JsonIgnoreProperties(ignoreUnknown = true)
     public record Intent(String id, String name) {
     }
 
+    @JsonIgnoreProperties(ignoreUnknown = true)
     public record UserRequest(
         String timezone,
         Map<String, String> params,
-        String block,
+        Block block,
         String utterance,
         KakaoUser user
     ) {
     }
 
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record Block(String id, String name) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
     public record KakaoUser(
         String id,
         String type,
