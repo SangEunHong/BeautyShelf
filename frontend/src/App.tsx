@@ -1,6 +1,6 @@
-import { BrowserRouter, Link, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Link, Route, Routes, useLocation } from 'react-router-dom';
 import { ProtectedRoute } from './auth/ProtectedRoute';
-import { getSavedUser, isAuthenticated, logout } from './auth/authStore';
+import { AppLayout } from './components/layout/AppLayout';
 import { CategoriesPage } from './pages/CategoriesPage';
 import { ChatbotPage } from './pages/ChatbotPage';
 import { DashboardPage } from './pages/DashboardPage';
@@ -13,56 +13,47 @@ import { ProductListPage } from './pages/ProductListPage';
 import { SignupPage } from './pages/SignupPage';
 import { StatisticsPage } from './pages/StatisticsPage';
 
-export default function App() {
-  const user = getSavedUser();
+function PublicHeader() {
+  const { pathname } = useLocation();
+  const isPublicRoute = pathname === '/login' || pathname === '/signup' || pathname === '/auth/kakao/callback';
 
-  function handleLogout() {
-    logout();
-    window.location.href = '/login';
+  if (!isPublicRoute) {
+    return null;
   }
 
   return (
+    <header className="top-nav">
+      <Link className="brand-link" to="/login">
+        BeautyShelf
+      </Link>
+      <nav>
+        <Link to="/login">Login</Link>
+        <Link to="/signup">Sign up</Link>
+      </nav>
+    </header>
+  );
+}
+
+export default function App() {
+  return (
     <BrowserRouter>
-      <header className="top-nav">
-        <Link className="brand-link" to="/">
-          BeautyShelf
-        </Link>
-        <nav>
-          {isAuthenticated() && user ? (
-            <>
-              <Link to="/">Dashboard</Link>
-              <Link to="/products">Products</Link>
-              <Link to="/notifications">Notifications</Link>
-              <Link to="/statistics">Statistics</Link>
-              <Link to="/chatbot">Chatbot</Link>
-              <Link to="/categories">Categories</Link>
-              <span>{user.nickname}</span>
-              <button type="button" onClick={handleLogout}>
-                Logout
-              </button>
-            </>
-          ) : (
-            <>
-              <Link to="/login">Login</Link>
-              <Link to="/signup">Sign up</Link>
-            </>
-          )}
-        </nav>
-      </header>
+      <PublicHeader />
       <Routes>
         <Route element={<LoginPage />} path="/login" />
         <Route element={<SignupPage />} path="/signup" />
         <Route element={<KakaoCallbackPage />} path="/auth/kakao/callback" />
         <Route element={<ProtectedRoute />}>
-          <Route element={<DashboardPage />} path="/" />
-          <Route element={<DashboardPage />} path="/dashboard" />
-          <Route element={<ProductListPage />} path="/products" />
-          <Route element={<ProductCreatePage />} path="/products/new" />
-          <Route element={<ProductDetailPage />} path="/products/:productId" />
-          <Route element={<NotificationsPage />} path="/notifications" />
-          <Route element={<StatisticsPage />} path="/statistics" />
-          <Route element={<ChatbotPage />} path="/chatbot" />
-          <Route element={<CategoriesPage />} path="/categories" />
+          <Route element={<AppLayout />}>
+            <Route element={<DashboardPage />} path="/" />
+            <Route element={<DashboardPage />} path="/dashboard" />
+            <Route element={<ProductListPage />} path="/products" />
+            <Route element={<ProductCreatePage />} path="/products/new" />
+            <Route element={<ProductDetailPage />} path="/products/:productId" />
+            <Route element={<NotificationsPage />} path="/notifications" />
+            <Route element={<StatisticsPage />} path="/statistics" />
+            <Route element={<ChatbotPage />} path="/chatbot" />
+            <Route element={<CategoriesPage />} path="/categories" />
+          </Route>
         </Route>
       </Routes>
     </BrowserRouter>
