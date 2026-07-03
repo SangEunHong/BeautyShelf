@@ -8,6 +8,10 @@ import {
   registerProductImageUrl,
   selectProductImage,
 } from '../api/productImageApi';
+import { ImageCandidateCard } from '../components/product/ImageCandidateCard';
+import { EmptyState } from '../components/ui/EmptyState';
+import { PageTitle } from '../components/ui/PageTitle';
+import { StatusMessage } from '../components/ui/StatusMessage';
 
 type UnitInput = {
   expirationDate: string;
@@ -41,6 +45,7 @@ export function ProductCreatePage() {
   const [imageCandidates, setImageCandidates] = useState<ProductImageCandidate[]>([]);
   const [selectedCandidate, setSelectedCandidate] = useState<ProductImageCandidate | null>(null);
   const [directImageUrl, setDirectImageUrl] = useState('');
+  const [hasSearchedImages, setHasSearchedImages] = useState(false);
 
   const categoryOptions = useMemo(() => flattenCategories(categories), [categories]);
 
@@ -70,11 +75,13 @@ export function ProductCreatePage() {
     setErrorMessage('');
     setIsSearchingImages(true);
     setSelectedCandidate(null);
+    setHasSearchedImages(true);
 
     try {
       const candidates = await getImageCandidates(brand, productName, shadeName);
       setImageCandidates(candidates);
     } catch (error: unknown) {
+      setImageCandidates([]);
       setErrorMessage(error instanceof Error ? error.message : '이미지 후보를 불러오지 못했습니다.');
     } finally {
       setIsSearchingImages(false);
@@ -125,104 +132,129 @@ export function ProductCreatePage() {
 
   return (
     <main className="page">
-      <section className="page-header">
-        <div>
-          <p className="eyebrow">Product</p>
-          <h1>제품 등록</h1>
-        </div>
-      </section>
+      <PageTitle
+        actions={
+          <button type="button" onClick={() => navigate('/products')}>
+            취소
+          </button>
+        }
+        description="제품 공통 정보는 Product에, 수량만큼 입력한 유통기한은 각각 ProductUnit에 저장됩니다."
+        eyebrow="Product"
+        title="제품 등록"
+      />
 
-      <form className="panel-form" onSubmit={handleSubmit}>
-        {errorMessage && <p className="status error">{errorMessage}</p>}
+      {errorMessage && <StatusMessage tone="error">{errorMessage}</StatusMessage>}
 
-        <div className="form-grid">
-          <label>
-            타입
-            <select value={productType} onChange={(event) => setProductType(event.target.value as ProductType)}>
-              <option value="NORMAL">일반</option>
-              <option value="SAMPLE">샘플</option>
-              <option value="EYE_PRODUCT">아이제품</option>
-            </select>
-          </label>
-          <label>
-            브랜드
-            <input value={brand} onChange={(event) => setBrand(event.target.value)} />
-          </label>
-          <label>
-            제품명
-            <input required value={productName} onChange={(event) => setProductName(event.target.value)} />
-          </label>
-          <label>
-            색상/호수
-            <input value={shadeName} onChange={(event) => setShadeName(event.target.value)} />
-          </label>
-          <label>
-            카테고리
-            <select required value={categoryId} onChange={(event) => setCategoryId(event.target.value)}>
-              <option value="">선택</option>
-              {categoryOptions.map((category) => (
-                <option key={category.id} value={category.id}>
-                  {category.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            수량
-            <input
-              min={1}
-              required
-              type="number"
-              value={quantity}
-              onChange={(event) => handleQuantityChange(Number(event.target.value))}
-            />
-          </label>
-          <label>
-            개봉 후 사용기한개월
-            <input
-              min={0}
-              type="number"
-              value={periodAfterOpeningMonths}
-              onChange={(event) => setPeriodAfterOpeningMonths(event.target.value)}
-            />
-          </label>
-          <label>
-            기본 가격
-            <input min={0} type="number" value={defaultPrice} onChange={(event) => setDefaultPrice(event.target.value)} />
-          </label>
-          <label>
-            기본 보관 위치
-            <input value={defaultStorageLocation} onChange={(event) => setDefaultStorageLocation(event.target.value)} />
-          </label>
-        </div>
+      <form className="product-create-form" onSubmit={handleSubmit}>
+        <section className="product-create-card">
+          <div className="section-title-row">
+            <div>
+              <h2>제품 공통 정보</h2>
+              <p>브랜드, 제품명, 카테고리처럼 같은 제품이 공유하는 정보입니다.</p>
+            </div>
+          </div>
 
-        <label>
-          메모
-          <textarea value={memo} onChange={(event) => setMemo(event.target.value)} />
-        </label>
-
-        <section className="unit-inputs" aria-label="개별 제품 유통기한">
-          <h2>개별 제품</h2>
-          {units.map((unit, index) => (
-            <label key={index}>
-              {index + 1}번 유통기한
+          <div className="form-grid">
+            <label>
+              타입
+              <select value={productType} onChange={(event) => setProductType(event.target.value as ProductType)}>
+                <option value="NORMAL">일반</option>
+                <option value="SAMPLE">샘플</option>
+                <option value="EYE_PRODUCT">아이제품</option>
+              </select>
+            </label>
+            <label>
+              카테고리
+              <select required value={categoryId} onChange={(event) => setCategoryId(event.target.value)}>
+                <option value="">선택</option>
+                {categoryOptions.map((category) => (
+                  <option key={category.id} value={category.id}>
+                    {category.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              브랜드
+              <input value={brand} onChange={(event) => setBrand(event.target.value)} />
+            </label>
+            <label>
+              제품명
+              <input required value={productName} onChange={(event) => setProductName(event.target.value)} />
+            </label>
+            <label>
+              색상/호수
+              <input value={shadeName} onChange={(event) => setShadeName(event.target.value)} />
+            </label>
+            <label>
+              개봉 후 사용기한개월
               <input
-                required
-                type="date"
-                value={unit.expirationDate}
-                onChange={(event) => handleUnitChange(index, event.target.value)}
+                min={0}
+                type="number"
+                value={periodAfterOpeningMonths}
+                onChange={(event) => setPeriodAfterOpeningMonths(event.target.value)}
               />
             </label>
-          ))}
+            <label>
+              기본 가격
+              <input min={0} type="number" value={defaultPrice} onChange={(event) => setDefaultPrice(event.target.value)} />
+            </label>
+            <label>
+              기본 보관 위치
+              <input value={defaultStorageLocation} onChange={(event) => setDefaultStorageLocation(event.target.value)} />
+            </label>
+          </div>
+
+          <label>
+            메모
+            <textarea value={memo} onChange={(event) => setMemo(event.target.value)} />
+          </label>
         </section>
 
-        <section className="unit-inputs" aria-label="대표 이미지">
+        <section className="product-create-card">
           <div className="section-title-row">
-            <h2>대표 이미지</h2>
+            <div>
+              <h2>개별 보유 제품</h2>
+              <p>수량을 바꾸면 ProductUnit 유통기한 입력칸도 같은 개수로 맞춰집니다.</p>
+            </div>
+            <label className="product-create-quantity">
+              수량
+              <input
+                min={1}
+                required
+                type="number"
+                value={quantity}
+                onChange={(event) => handleQuantityChange(Number(event.target.value))}
+              />
+            </label>
+          </div>
+
+          <div className="product-create-unit-grid" aria-label="개별 제품 유통기한">
+            {units.map((unit, index) => (
+              <label className="product-create-unit-card" key={index}>
+                <span>{index + 1}번 ProductUnit</span>
+                <input
+                  required
+                  type="date"
+                  value={unit.expirationDate}
+                  onChange={(event) => handleUnitChange(index, event.target.value)}
+                />
+              </label>
+            ))}
+          </div>
+        </section>
+
+        <section className="product-create-card">
+          <div className="section-title-row">
+            <div>
+              <h2>대표 이미지</h2>
+              <p>브랜드, 제품명, 색상/호수로 백엔드가 네이버 쇼핑 후보를 검색합니다.</p>
+            </div>
             <button disabled={!productName || isSearchingImages} type="button" onClick={handleSearchImages}>
-              후보 검색
+              {isSearchingImages ? '검색 중' : '후보 검색'}
             </button>
           </div>
+
           <label>
             직접 이미지 URL
             <input
@@ -233,30 +265,45 @@ export function ProductCreatePage() {
               }}
             />
           </label>
+
+          {(selectedCandidate || directImageUrl) && (
+            <div className="selected-image-summary">
+              <strong>선택된 이미지</strong>
+              <span>{selectedCandidate ? selectedCandidate.title : directImageUrl}</span>
+            </div>
+          )}
+
           {imageCandidates.length > 0 && (
-            <div className="image-candidate-grid">
+            <div className="image-candidate-card-grid">
               {imageCandidates.map((candidate) => (
-                <button
-                  className={selectedCandidate?.imageUrl === candidate.imageUrl ? 'image-candidate is-selected' : 'image-candidate'}
+                <ImageCandidateCard
+                  candidate={candidate}
                   key={`${candidate.productId}-${candidate.imageUrl}`}
-                  type="button"
-                  onClick={() => {
-                    setSelectedCandidate(candidate);
+                  selected={selectedCandidate?.imageUrl === candidate.imageUrl}
+                  onSelect={(nextCandidate) => {
+                    setSelectedCandidate(nextCandidate);
                     setDirectImageUrl('');
                   }}
-                >
-                  <img alt={candidate.title} src={candidate.imageUrl} />
-                  <span>{candidate.title}</span>
-                  <small>점수 {candidate.score}</small>
-                </button>
+                />
               ))}
             </div>
           )}
+
+          {hasSearchedImages && !isSearchingImages && imageCandidates.length === 0 && !errorMessage && (
+            <EmptyState
+              className="dashboard-empty-state"
+              description="검색어를 조금 바꾸거나 직접 이미지 URL을 입력해 주세요."
+              title="이미지 후보가 없습니다."
+            />
+          )}
         </section>
 
-        <div className="action-row">
+        <div className="product-create-actions">
           <button disabled={isSubmitting} type="submit">
-            등록
+            {isSubmitting ? '등록 중' : '제품 등록'}
+          </button>
+          <button type="button" onClick={() => navigate('/products')}>
+            취소
           </button>
         </div>
       </form>

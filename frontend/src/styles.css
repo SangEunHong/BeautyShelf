@@ -1567,6 +1567,125 @@ tr:last-child td {
   gap: 8px;
 }
 
+.product-create-form {
+  display: grid;
+  gap: 18px;
+}
+
+.product-create-card {
+  background: rgba(255, 255, 255, 0.84);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-soft);
+  display: grid;
+  gap: 18px;
+  padding: 24px;
+}
+
+.product-create-card h2 {
+  font-size: 21px;
+  letter-spacing: -0.03em;
+  margin: 0;
+}
+
+.product-create-card .section-title-row p {
+  margin-top: 5px;
+}
+
+.product-create-quantity {
+  min-width: 150px;
+}
+
+.product-create-unit-grid {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+}
+
+.product-create-unit-card {
+  background: var(--color-surface-soft);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-lg);
+  padding: 14px;
+}
+
+.product-create-unit-card span {
+  color: var(--color-text);
+  font-weight: 900;
+}
+
+.selected-image-summary {
+  background: linear-gradient(135deg, var(--color-primary-soft), var(--color-blush-soft));
+  border: 1px solid #ead8ed;
+  border-radius: var(--radius-lg);
+  display: grid;
+  gap: 6px;
+  padding: 14px;
+}
+
+.selected-image-summary strong {
+  color: var(--color-text);
+}
+
+.selected-image-summary span {
+  color: var(--color-muted);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.image-candidate-card-grid {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+}
+
+.image-candidate-card {
+  align-items: stretch;
+  background: rgba(255, 255, 255, 0.84);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-lg);
+  color: var(--color-text);
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  text-align: left;
+}
+
+.image-candidate-card:hover {
+  background: var(--color-primary-soft);
+  border-color: #dacdf5;
+  color: var(--color-text);
+}
+
+.image-candidate-card.is-selected {
+  border-color: var(--color-primary);
+  box-shadow: var(--shadow-focus);
+}
+
+.image-candidate-card img {
+  aspect-ratio: 1;
+  border-radius: var(--radius-md);
+  object-fit: cover;
+  width: 100%;
+}
+
+.image-candidate-card span {
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+.image-candidate-card small {
+  color: var(--color-muted);
+}
+
+.product-create-actions {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: flex-end;
+}
+
 .image-candidate-grid {
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
 }
@@ -1771,7 +1890,8 @@ tr:last-child td {
   .product-detail-hero,
   .product-detail-grid,
   .product-unit-card__dates,
-  .product-unit-card__form {
+  .product-unit-card__form,
+  .product-create-unit-grid {
     grid-template-columns: 1fr;
   }
 
