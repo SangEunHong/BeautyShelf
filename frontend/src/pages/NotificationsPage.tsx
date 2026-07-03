@@ -1,22 +1,16 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
 import {
   getNotifications,
   markAllNotificationsAsRead,
   markNotificationAsRead,
   NotificationItem,
 } from '../api/notificationApi';
+import { NotificationCard } from '../components/notification/NotificationCard';
+import { EmptyState } from '../components/ui/EmptyState';
+import { PageTitle } from '../components/ui/PageTitle';
+import { StatusMessage } from '../components/ui/StatusMessage';
 
 type LoadState = 'idle' | 'loading' | 'success' | 'error';
-
-const notificationTypeLabels = {
-  D_90: 'D-90',
-  D_60: 'D-60',
-  D_30: 'D-30',
-  D_7: 'D-7',
-  D_DAY: 'D-Day',
-  EXPIRED: '만료',
-};
 
 export function NotificationsPage() {
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
@@ -52,47 +46,31 @@ export function NotificationsPage() {
 
   return (
     <main className="page">
-      <section className="page-header">
-        <div>
-          <p className="eyebrow">Notifications</p>
-          <h1>알림</h1>
-        </div>
-        <button type="button" onClick={handleReadAll}>
-          모두 읽음
-        </button>
-      </section>
+      <PageTitle
+        actions={
+          <button disabled={notifications.length === 0} type="button" onClick={handleReadAll}>
+            모두 읽음
+          </button>
+        }
+        description="ProductUnit의 recommendedUseByDate 기준으로 생성된 D-day 알림을 확인합니다."
+        eyebrow="Notifications"
+        title="알림"
+      />
 
-      {loadState === 'loading' && <p className="status">알림을 불러오는 중입니다.</p>}
-      {loadState === 'error' && <p className="status error">{errorMessage}</p>}
+      {loadState === 'loading' && <StatusMessage>알림을 불러오는 중입니다.</StatusMessage>}
+      {loadState === 'error' && <StatusMessage tone="error">{errorMessage}</StatusMessage>}
 
       {loadState === 'success' && notifications.length === 0 && (
-        <section className="empty-state">
-          <h2>알림이 없습니다.</h2>
-          <p>기한이 가까워지면 이곳에 표시됩니다.</p>
-        </section>
+        <EmptyState
+          description="D-90, D-60, D-30, D-7, D-Day 또는 만료 알림이 생기면 이곳에 표시됩니다."
+          title="알림이 없습니다."
+        />
       )}
 
       {loadState === 'success' && notifications.length > 0 && (
-        <section className="notification-list">
+        <section className="notification-list-v2">
           {notifications.map((notification) => (
-            <article className={notification.read ? 'notification-card' : 'notification-card unread'} key={notification.id}>
-              <div>
-                <span className="badge">{notificationTypeLabels[notification.notificationType]}</span>
-                <h2>{notification.title}</h2>
-                <p>{notification.message}</p>
-                <p className="muted">권장 사용일 {notification.recommendedUseByDate}</p>
-              </div>
-              <div className="action-row">
-                <Link className="button-link" to={`/products/${notification.productId}`}>
-                  제품 보기
-                </Link>
-                {!notification.read && (
-                  <button type="button" onClick={() => handleRead(notification.id)}>
-                    읽음
-                  </button>
-                )}
-              </div>
-            </article>
+            <NotificationCard key={notification.id} notification={notification} onRead={handleRead} />
           ))}
         </section>
       )}
