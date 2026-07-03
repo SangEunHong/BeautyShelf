@@ -21,24 +21,17 @@ import {
   registerProductImageUrl,
   selectProductImage,
 } from '../api/productImageApi';
+import { ProductImage } from '../components/product/ProductImage';
+import { ProductUnitCard } from '../components/product/ProductUnitCard';
+import { Badge } from '../components/ui/Badge';
+import { EmptyState } from '../components/ui/EmptyState';
+import { PageTitle } from '../components/ui/PageTitle';
+import { StatusMessage } from '../components/ui/StatusMessage';
 
 const productTypeLabels: Record<ProductType, string> = {
   NORMAL: '일반',
   SAMPLE: '샘플',
   EYE_PRODUCT: '아이제품',
-};
-
-const usageStatusLabels = {
-  UNOPENED: '미개봉',
-  IN_USE: '사용중',
-  FINISHED: '사용완료',
-  DISCARDED: '폐기',
-};
-
-const dateStatusLabels = {
-  SAFE: '여유',
-  EXPIRING: '임박',
-  EXPIRED: '만료',
 };
 
 function flattenCategories(categories: Category[]) {
@@ -54,6 +47,19 @@ function formatDday(dDay: number) {
     return 'D-day';
   }
   return dDay > 0 ? `D-${dDay}` : `D+${Math.abs(dDay)}`;
+}
+
+function getDdayTone(dDay: number | null) {
+  if (dDay === null) {
+    return 'neutral';
+  }
+  if (dDay < 0) {
+    return 'danger';
+  }
+  if (dDay <= 30) {
+    return 'warning';
+  }
+  return 'success';
 }
 
 export function ProductDetailPage() {
@@ -240,7 +246,7 @@ export function ProductDetailPage() {
   if (errorMessage && !product) {
     return (
       <main className="page">
-        <p className="status error">{errorMessage}</p>
+        <StatusMessage tone="error">{errorMessage}</StatusMessage>
         <Link to="/products">목록으로</Link>
       </main>
     );
@@ -249,301 +255,278 @@ export function ProductDetailPage() {
   if (!product) {
     return (
       <main className="page">
-        <p className="status">제품 정보를 불러오는 중입니다.</p>
+        <StatusMessage>제품 정보를 불러오는 중입니다.</StatusMessage>
       </main>
     );
   }
 
   return (
     <main className="page">
-      <section className="page-header">
-        <div>
-          <p className="eyebrow">Product Detail</p>
-          <h1>{product.productName}</h1>
-        </div>
-        <div className="action-row">
-          <Link className="button-link" to="/products">
-            목록
-          </Link>
-          <button className="danger" type="button" onClick={handleDeleteProduct}>
-            제품 삭제
-          </button>
-        </div>
-      </section>
+      <PageTitle
+        actions={
+          <>
+            <Link className="button-link" to="/products">
+              목록
+            </Link>
+            <button className="danger" type="button" onClick={handleDeleteProduct}>
+              제품 삭제
+            </button>
+          </>
+        }
+        description="Product는 제품 공통 정보, ProductUnit은 실제 보유한 개별 제품 1개입니다. 개별 유통기한과 개봉일은 ProductUnit 카드에서 관리합니다."
+        eyebrow="Product Detail"
+        title={product.productName}
+      />
 
-      {errorMessage && <p className="status error">{errorMessage}</p>}
-      {message && <p className="status success">{message}</p>}
+      {errorMessage && <StatusMessage tone="error">{errorMessage}</StatusMessage>}
+      {message && <StatusMessage tone="success">{message}</StatusMessage>}
 
-      <form className="panel-form" onSubmit={handleProductSubmit}>
-        <div className="section-title-row">
-          <h2>제품 정보</h2>
-          <div className="action-row">
-            {!isEditingProduct && (
-              <button type="button" onClick={() => setIsEditingProduct(true)}>
-                수정
-              </button>
-            )}
-            {isEditingProduct && (
-              <>
-                <button type="submit">저장</button>
-                <button type="button" onClick={() => setIsEditingProduct(false)}>
-                  취소
-                </button>
-              </>
-            )}
-          </div>
-        </div>
+      <section className="product-detail-hero">
+        <article className="product-detail-visual-card">
+          <ProductImage alt={product.productName} imageUrl={product.imageUrl} />
+        </article>
 
-        <div className="summary-strip">
-          <span>보유 {product.totalUnitCount}개</span>
-          <span>미개봉 {product.unopenedUnitCount}개</span>
-          <span>권장 사용일 {product.nearestRecommendedUseByDate ?? '-'}</span>
-          <span>{product.nearestDDay === null ? '-' : formatDday(product.nearestDDay)}</span>
-          {product.multipleOwned && <span>복수 보유</span>}
-          {product.repurchase && <span>재구매</span>}
-        </div>
-
-        <div className="form-grid">
-          <label>
-            타입
-            <select
-              disabled={!isEditingProduct}
-              value={product.productType}
-              onChange={(event) => updateProductField('productType', event.target.value as ProductType)}
-            >
-              {Object.entries(productTypeLabels).map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            브랜드
-            <input
-              disabled={!isEditingProduct}
-              value={product.brand ?? ''}
-              onChange={(event) => updateProductField('brand', event.target.value || null)}
-            />
-          </label>
-          <label>
-            제품명
-            <input
-              disabled={!isEditingProduct}
-              required
-              value={product.productName}
-              onChange={(event) => updateProductField('productName', event.target.value)}
-            />
-          </label>
-          <label>
-            색상/호수
-            <input
-              disabled={!isEditingProduct}
-              value={product.shadeName ?? ''}
-              onChange={(event) => updateProductField('shadeName', event.target.value || null)}
-            />
-          </label>
-          <label>
-            카테고리
-            <select
-              disabled={!isEditingProduct}
-              required
-              value={product.categoryId}
-              onChange={(event) => updateProductField('categoryId', Number(event.target.value))}
-            >
-              {categoryOptions.map((category) => (
-                <option key={category.id} value={category.id}>
-                  {category.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            개봉 후 사용기한개월
-            <input
-              disabled={!isEditingProduct}
-              min={0}
-              type="number"
-              value={product.periodAfterOpeningMonths ?? ''}
-              onChange={(event) =>
-                updateProductField(
-                  'periodAfterOpeningMonths',
-                  event.target.value ? Number(event.target.value) : null,
-                )
-              }
-            />
-          </label>
-          <label>
-            기본 가격
-            <input
-              disabled={!isEditingProduct}
-              min={0}
-              type="number"
-              value={product.defaultPrice ?? ''}
-              onChange={(event) => updateProductField('defaultPrice', event.target.value ? Number(event.target.value) : null)}
-            />
-          </label>
-          <label>
-            기본 보관 위치
-            <input
-              disabled={!isEditingProduct}
-              value={product.defaultStorageLocation ?? ''}
-              onChange={(event) => updateProductField('defaultStorageLocation', event.target.value || null)}
-            />
-          </label>
-        </div>
-        <label>
-          메모
-          <textarea
-            disabled={!isEditingProduct}
-            value={product.memo ?? ''}
-            onChange={(event) => updateProductField('memo', event.target.value || null)}
-          />
-        </label>
-      </form>
-
-      <section className="panel-form">
-        <div className="section-title-row">
-          <h2>대표 이미지</h2>
-          <button disabled={isSearchingImages} type="button" onClick={handleSearchImages}>
-            후보 검색
-          </button>
-        </div>
-        {product.imageUrl ? (
-          <div className="product-image-preview">
-            <img alt={product.productName} src={product.imageUrl} />
+        <form className="product-detail-info-card" onSubmit={handleProductSubmit}>
+          <div className="section-title-row">
             <div>
-              <p>{product.imageSourceType === 'DIRECT' ? '직접 등록 이미지' : '네이버 쇼핑 후보 이미지'}</p>
-              {product.imageSourceUrl && (
-                <a href={product.imageSourceUrl} rel="noreferrer" target="_blank">
-                  출처 보기
-                </a>
+              <h2>Product 공통 정보</h2>
+              <p>브랜드, 제품명, 카테고리, 기본 보관 위치처럼 같은 제품이 공유하는 정보입니다.</p>
+            </div>
+            <div className="action-row">
+              {!isEditingProduct && (
+                <button type="button" onClick={() => setIsEditingProduct(true)}>
+                  수정
+                </button>
+              )}
+              {isEditingProduct && (
+                <>
+                  <button type="submit">저장</button>
+                  <button type="button" onClick={() => setIsEditingProduct(false)}>
+                    취소
+                  </button>
+                </>
               )}
             </div>
           </div>
-        ) : (
-          <p className="muted">대표 이미지가 아직 없습니다.</p>
-        )}
-        <div className="inline-form">
-          <label>
-            직접 이미지 URL
-            <input value={directImageUrl} onChange={(event) => setDirectImageUrl(event.target.value)} />
-          </label>
-          <button disabled={!directImageUrl} type="button" onClick={handleDirectImageSave}>
-            URL 저장
-          </button>
-        </div>
-        {imageCandidates.length > 0 && (
-          <div className="image-candidate-grid">
-            {imageCandidates.map((candidate) => (
-              <button
-                className="image-candidate"
-                key={`${candidate.productId}-${candidate.imageUrl}`}
-                type="button"
-                onClick={() => handleSelectImage(candidate)}
+
+          <div className="summary-strip">
+            <span>보유 {product.totalUnitCount}개</span>
+            <span>미개봉 {product.unopenedUnitCount}개</span>
+            <span>권장 사용일 {product.nearestRecommendedUseByDate ?? '-'}</span>
+            <Badge tone={getDdayTone(product.nearestDDay)}>
+              {product.nearestDDay === null ? '-' : formatDday(product.nearestDDay)}
+            </Badge>
+            {product.multipleOwned && <Badge tone="blush">복수 보유</Badge>}
+            {product.repurchase && <Badge tone="warning">재구매</Badge>}
+          </div>
+
+          <div className="form-grid">
+            <label>
+              타입
+              <select
+                disabled={!isEditingProduct}
+                value={product.productType}
+                onChange={(event) => updateProductField('productType', event.target.value as ProductType)}
               >
-                <img alt={candidate.title} src={candidate.imageUrl} />
-                <span>{candidate.title}</span>
-                <small>점수 {candidate.score}</small>
-              </button>
+                {Object.entries(productTypeLabels).map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              브랜드
+              <input
+                disabled={!isEditingProduct}
+                value={product.brand ?? ''}
+                onChange={(event) => updateProductField('brand', event.target.value || null)}
+              />
+            </label>
+            <label>
+              제품명
+              <input
+                disabled={!isEditingProduct}
+                required
+                value={product.productName}
+                onChange={(event) => updateProductField('productName', event.target.value)}
+              />
+            </label>
+            <label>
+              색상/호수
+              <input
+                disabled={!isEditingProduct}
+                value={product.shadeName ?? ''}
+                onChange={(event) => updateProductField('shadeName', event.target.value || null)}
+              />
+            </label>
+            <label>
+              카테고리
+              <select
+                disabled={!isEditingProduct}
+                required
+                value={product.categoryId}
+                onChange={(event) => updateProductField('categoryId', Number(event.target.value))}
+              >
+                {categoryOptions.map((category) => (
+                  <option key={category.id} value={category.id}>
+                    {category.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              개봉 후 사용기한개월
+              <input
+                disabled={!isEditingProduct}
+                min={0}
+                type="number"
+                value={product.periodAfterOpeningMonths ?? ''}
+                onChange={(event) =>
+                  updateProductField(
+                    'periodAfterOpeningMonths',
+                    event.target.value ? Number(event.target.value) : null,
+                  )
+                }
+              />
+            </label>
+            <label>
+              기본 가격
+              <input
+                disabled={!isEditingProduct}
+                min={0}
+                type="number"
+                value={product.defaultPrice ?? ''}
+                onChange={(event) => updateProductField('defaultPrice', event.target.value ? Number(event.target.value) : null)}
+              />
+            </label>
+            <label>
+              기본 보관 위치
+              <input
+                disabled={!isEditingProduct}
+                value={product.defaultStorageLocation ?? ''}
+                onChange={(event) => updateProductField('defaultStorageLocation', event.target.value || null)}
+              />
+            </label>
+          </div>
+
+          <label>
+            메모
+            <textarea
+              disabled={!isEditingProduct}
+              value={product.memo ?? ''}
+              onChange={(event) => updateProductField('memo', event.target.value || null)}
+            />
+          </label>
+        </form>
+      </section>
+
+      <section className="product-detail-grid">
+        <section className="product-detail-panel">
+          <div className="section-title-row">
+            <div>
+              <h2>대표 이미지</h2>
+              <p>네이버 쇼핑 후보 또는 직접 이미지 URL을 대표 이미지로 저장합니다.</p>
+            </div>
+            <button disabled={isSearchingImages} type="button" onClick={handleSearchImages}>
+              후보 검색
+            </button>
+          </div>
+
+          {product.imageUrl ? (
+            <div className="product-image-preview">
+              <img alt={product.productName} src={product.imageUrl} />
+              <div>
+                <p>{product.imageSourceType === 'DIRECT' ? '직접 등록 이미지' : '네이버 쇼핑 후보 이미지'}</p>
+                {product.imageSourceUrl && (
+                  <a href={product.imageSourceUrl} rel="noreferrer" target="_blank">
+                    출처 보기
+                  </a>
+                )}
+              </div>
+            </div>
+          ) : (
+            <p className="muted">대표 이미지가 아직 없습니다.</p>
+          )}
+
+          <div className="inline-form">
+            <label>
+              직접 이미지 URL
+              <input value={directImageUrl} onChange={(event) => setDirectImageUrl(event.target.value)} />
+            </label>
+            <button disabled={!directImageUrl} type="button" onClick={handleDirectImageSave}>
+              URL 저장
+            </button>
+          </div>
+
+          {imageCandidates.length > 0 && (
+            <div className="image-candidate-grid">
+              {imageCandidates.map((candidate) => (
+                <button
+                  className="image-candidate"
+                  key={`${candidate.productId}-${candidate.imageUrl}`}
+                  type="button"
+                  onClick={() => handleSelectImage(candidate)}
+                >
+                  <img alt={candidate.title} src={candidate.imageUrl} />
+                  <span>{candidate.title}</span>
+                  <small>점수 {candidate.score}</small>
+                </button>
+              ))}
+            </div>
+          )}
+        </section>
+
+        <section className="product-detail-panel">
+          <div className="section-title-row">
+            <div>
+              <h2>ProductUnit 추가</h2>
+              <p>같은 Product에 새 개별 제품을 추가합니다. 등록일은 서버에서 자동 저장됩니다.</p>
+            </div>
+          </div>
+
+          <form className="inline-form" onSubmit={handleAddUnit}>
+            <label>
+              유통기한
+              <input
+                required
+                type="date"
+                value={newExpirationDate}
+                onChange={(event) => setNewExpirationDate(event.target.value)}
+              />
+            </label>
+            <button type="submit">개별 제품 추가</button>
+          </form>
+        </section>
+      </section>
+
+      <section className="product-detail-panel">
+        <div className="section-title-row">
+          <div>
+            <h2>ProductUnit 개별 제품</h2>
+            <p>
+              보유 {product.totalUnitCount}개 / 미개봉 {product.unopenedUnitCount}개
+            </p>
+          </div>
+        </div>
+
+        {product.units.length === 0 ? (
+          <EmptyState description="유통기한을 입력해 개별 제품을 추가해 주세요." title="등록된 ProductUnit이 없습니다." />
+        ) : (
+          <div className="product-unit-card-grid">
+            {product.units.map((unit, index) => (
+              <ProductUnitCard
+                key={unit.id}
+                unit={unit}
+                unitNo={index + 1}
+                onChange={updateUnitField}
+                onDelete={handleUnitDelete}
+                onSave={handleUnitSave}
+                onStatusAction={handleStatusAction}
+              />
             ))}
           </div>
         )}
-      </section>
-
-      <section className="panel-form">
-        <div className="section-title-row">
-          <h2>개별 제품</h2>
-          <p>
-            보유 {product.totalUnitCount}개 / 미개봉 {product.unopenedUnitCount}개
-          </p>
-        </div>
-
-        <form className="inline-form" onSubmit={handleAddUnit}>
-          <label>
-            유통기한
-            <input
-              required
-              type="date"
-              value={newExpirationDate}
-              onChange={(event) => setNewExpirationDate(event.target.value)}
-            />
-          </label>
-          <button type="submit">개별 제품 추가</button>
-        </form>
-
-        <div className="unit-list">
-          {product.units.map((unit) => (
-            <article className="unit-row" key={unit.id}>
-              <label>
-                유통기한
-                <input
-                  type="date"
-                  value={unit.expirationDate}
-                  onChange={(event) => updateUnitField(unit.id, 'expirationDate', event.target.value)}
-                />
-              </label>
-              <label>
-                등록일
-                <input readOnly value={unit.registeredDate} />
-              </label>
-              <label>
-                개봉일
-                <input readOnly value={unit.openedDate ?? '-'} />
-              </label>
-              <label>
-                개봉 후 만료일
-                <input readOnly value={unit.openedExpirationDate ?? '-'} />
-              </label>
-              <label>
-                권장 사용일
-                <input readOnly value={unit.recommendedUseByDate} />
-              </label>
-              <label>
-                D-day
-                <input readOnly value={formatDday(unit.dDay)} />
-              </label>
-              <label>
-                상태
-                <input readOnly value={`${usageStatusLabels[unit.usageStatus]} / ${dateStatusLabels[unit.dateStatus]}`} />
-              </label>
-              <label>
-                보관 위치
-                <input
-                  value={unit.storageLocation ?? ''}
-                  onChange={(event) => updateUnitField(unit.id, 'storageLocation', event.target.value || null)}
-                />
-              </label>
-              <label>
-                메모
-                <input value={unit.memo ?? ''} onChange={(event) => updateUnitField(unit.id, 'memo', event.target.value || null)} />
-              </label>
-              <div className="unit-actions">
-                {unit.usageStatus === 'UNOPENED' && (
-                  <button type="button" onClick={() => handleStatusAction('open', unit.id)}>
-                    개봉
-                  </button>
-                )}
-                {(unit.usageStatus === 'UNOPENED' || unit.usageStatus === 'IN_USE') && (
-                  <>
-                    <button type="button" onClick={() => handleStatusAction('finish', unit.id)}>
-                      사용완료
-                    </button>
-                    <button className="danger" type="button" onClick={() => handleStatusAction('discard', unit.id)}>
-                      폐기
-                    </button>
-                  </>
-                )}
-                <button type="button" onClick={() => handleUnitSave(unit)}>
-                  정보 저장
-                </button>
-                <button className="danger" type="button" onClick={() => handleUnitDelete(unit.id)}>
-                  삭제
-                </button>
-              </div>
-            </article>
-          ))}
-        </div>
       </section>
     </main>
   );
