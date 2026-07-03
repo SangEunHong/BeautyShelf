@@ -10,4 +10,6 @@ public interface KakaoChatbotUserRepository extends JpaRepository<KakaoChatbotUs
     Optional<KakaoChatbotUser> findByBotUserKey(String botUserKey);
 
     Optional<KakaoChatbotUser> findByUserId(Long userId);
+
+    boolean existsByUserIdAndActiveTrue(Long userId);
 }
