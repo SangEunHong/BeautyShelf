@@ -1,58 +1,28 @@
-import { useEffect, useState } from 'react';
-import {
-  getNotifications,
-  markAllNotificationsAsRead,
-  markNotificationAsRead,
-  NotificationItem,
-} from '../api/notificationApi';
 import { NotificationCard } from '../components/notification/NotificationCard';
 import { EmptyState } from '../components/ui/EmptyState';
 import { PageTitle } from '../components/ui/PageTitle';
 import { StatusMessage } from '../components/ui/StatusMessage';
-
-type LoadState = 'idle' | 'loading' | 'success' | 'error';
+import { useNotifications } from '../notifications/NotificationContext';
 
 export function NotificationsPage() {
-  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
-  const [loadState, setLoadState] = useState<LoadState>('idle');
-  const [errorMessage, setErrorMessage] = useState('');
-
-  function loadNotifications() {
-    setLoadState('loading');
-    getNotifications()
-      .then((data) => {
-        setNotifications(data);
-        setLoadState('success');
-      })
-      .catch((error: unknown) => {
-        setErrorMessage(error instanceof Error ? error.message : '알림을 불러오지 못했습니다.');
-        setLoadState('error');
-      });
-  }
-
-  useEffect(() => {
-    loadNotifications();
-  }, []);
-
-  async function handleRead(notificationId: number) {
-    await markNotificationAsRead(notificationId);
-    loadNotifications();
-  }
-
-  async function handleReadAll() {
-    await markAllNotificationsAsRead();
-    loadNotifications();
-  }
+  const {
+    notifications,
+    unreadCount,
+    loadState,
+    errorMessage,
+    readNotification,
+    readAllNotifications,
+  } = useNotifications();
 
   return (
     <main className="page">
       <PageTitle
         actions={
-          <button disabled={notifications.length === 0} type="button" onClick={handleReadAll}>
+          <button disabled={unreadCount === 0} type="button" onClick={() => void readAllNotifications()}>
             모두 읽음
           </button>
         }
-        description="ProductUnit의 recommendedUseByDate 기준으로 생성된 D-day 알림을 확인합니다."
+        description="보유 제품의 유통기한과 개봉 후 사용기한을 기준으로 생성된 알림을 확인할 수 있습니다."
         eyebrow="Notifications"
         title="알림"
       />
@@ -70,7 +40,7 @@ export function NotificationsPage() {
       {loadState === 'success' && notifications.length > 0 && (
         <section className="notification-list-v2">
           {notifications.map((notification) => (
-            <NotificationCard key={notification.id} notification={notification} onRead={handleRead} />
+            <NotificationCard key={notification.id} notification={notification} onRead={readNotification} />
           ))}
         </section>
       )}

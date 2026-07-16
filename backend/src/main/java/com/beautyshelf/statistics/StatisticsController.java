@@ -52,4 +52,18 @@ public class StatisticsController {
     ) {
         return ApiResponse.ok(statisticsService.getRepurchaseStatistics(principal.userId()));
     }
+
+    @GetMapping("/finished/products")
+    public ApiResponse<List<StatusChangedProductUnitResponse>> getFinishedProducts(
+        @AuthenticationPrincipal AuthenticatedUser principal
+    ) {
+        return ApiResponse.ok(statisticsService.getFinishedProducts(principal.userId()));
+    }
+
+    @GetMapping("/discarded/products")
+    public ApiResponse<List<StatusChangedProductUnitResponse>> getDiscardedProducts(
+        @AuthenticationPrincipal AuthenticatedUser principal
+    ) {
+        return ApiResponse.ok(statisticsService.getDiscardedProducts(principal.userId()));
+    }
 }

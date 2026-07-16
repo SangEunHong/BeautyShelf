@@ -12,6 +12,7 @@ import com.beautyshelf.product.Product;
 import com.beautyshelf.product.ProductUnit;
 import com.beautyshelf.product.ProductUnitRepository;
 import com.beautyshelf.user.User;
+import com.beautyshelf.user.UserNotificationSettingRepository;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -24,10 +25,13 @@ public class NotificationServiceTest {
 
     private final NotificationRepository notificationRepository = mock(NotificationRepository.class);
     private final ProductUnitRepository productUnitRepository = mock(ProductUnitRepository.class);
+    private final UserNotificationSettingRepository notificationSettingRepository =
+        mock(UserNotificationSettingRepository.class);
     private final Clock clock = Clock.fixed(Instant.parse("2026-06-30T00:00:00Z"), ZoneId.of("Asia/Seoul"));
     private final NotificationService notificationService = new NotificationService(
         notificationRepository,
         productUnitRepository,
+        notificationSettingRepository,
         clock
     );
 
@@ -47,17 +51,14 @@ public class NotificationServiceTest {
         int createdCount = notificationService.generateNotifications(baseDate);
 
         ArgumentCaptor<Notification> captor = ArgumentCaptor.forClass(Notification.class);
-        verify(notificationRepository, org.mockito.Mockito.times(6)).save(captor.capture());
-        assertThat(createdCount).isEqualTo(6);
+        verify(notificationRepository, org.mockito.Mockito.times(3)).save(captor.capture());
+        assertThat(createdCount).isEqualTo(3);
         assertThat(captor.getAllValues())
             .extracting(Notification::getNotificationType)
             .containsExactlyInAnyOrder(
-                NotificationType.D_90,
-                NotificationType.D_60,
                 NotificationType.D_30,
                 NotificationType.D_7,
-                NotificationType.D_DAY,
-                NotificationType.EXPIRED
+                NotificationType.D_DAY
             );
     }
 
@@ -66,7 +67,11 @@ public class NotificationServiceTest {
         LocalDate baseDate = LocalDate.of(2026, 6, 30);
         ProductUnit unit = unit(10L, baseDate.plusDays(30));
         when(productUnitRepository.findByUsageStatusIn(anyList())).thenReturn(List.of(unit));
-        when(notificationRepository.existsByProductUnitIdAndNotificationType(10L, NotificationType.D_30))
+        when(notificationRepository.existsByProductUnitIdAndNotificationTypeAndTargetDate(
+            10L,
+            NotificationType.D_30,
+            baseDate.plusDays(30)
+        ))
             .thenReturn(true);
 
         int createdCount = notificationService.generateNotifications(baseDate);

@@ -21,8 +21,21 @@ export function getSavedUser(): AuthUser | null {
   }
 }
 
+export function updateSavedUser(user: AuthUser) {
+  localStorage.setItem(USER_KEY, JSON.stringify(user));
+}
+
 export function isAuthenticated() {
   return Boolean(getAccessToken());
+}
+
+export function isTermsConsentRequired() {
+  const user = getSavedUser();
+  if (!user) {
+    return false;
+  }
+
+  return user.termsRequired || user.termsAgreed !== true || user.privacyAgreed !== true;
 }
 
 export function logout() {

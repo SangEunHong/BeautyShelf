@@ -16,6 +16,7 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 import java.time.LocalDateTime;
+import java.time.LocalDate;
 
 @Entity
 @Table(name = "notifications")
@@ -41,6 +42,9 @@ public class Notification {
     @Column(name = "notification_type", nullable = false, length = 30)
     private NotificationType notificationType;
 
+    @Column(name = "target_date", nullable = false)
+    private LocalDate targetDate;
+
     @Column(nullable = false)
     private String title;
 
@@ -64,6 +68,7 @@ public class Notification {
         Product product,
         ProductUnit productUnit,
         NotificationType notificationType,
+        LocalDate targetDate,
         String title,
         String message
     ) {
@@ -71,6 +76,7 @@ public class Notification {
         this.product = product;
         this.productUnit = productUnit;
         this.notificationType = notificationType;
+        this.targetDate = targetDate;
         this.title = title;
         this.message = message;
         this.read = false;
@@ -94,6 +100,10 @@ public class Notification {
 
     public NotificationType getNotificationType() {
         return notificationType;
+    }
+
+    public LocalDate getTargetDate() {
+        return targetDate;
     }
 
     public String getTitle() {

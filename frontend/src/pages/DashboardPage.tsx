@@ -1,21 +1,16 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Dashboard, getDashboard } from '../api/dashboardApi';
-import { DateStatus } from '../api/productApi';
+import { Dashboard, DashboardPriorityProductUnit, getDashboard } from '../api/dashboardApi';
+import { DateStatus, UsageStatus } from '../api/productApi';
 import { MetricCard } from '../components/dashboard/MetricCard';
 import { Badge } from '../components/ui/Badge';
 import { EmptyState } from '../components/ui/EmptyState';
 import { PageTitle } from '../components/ui/PageTitle';
 import { StatusMessage } from '../components/ui/StatusMessage';
+import { formatProductDisplayName } from '../utils/productDisplayName';
+import { formatDDay, formatDeadlineDate, resolveDeadlineBasis } from '../utils/deadline';
 
 type LoadState = 'idle' | 'loading' | 'success' | 'error';
-
-function formatDday(dDay: number) {
-  if (dDay === 0) {
-    return 'D-day';
-  }
-  return dDay > 0 ? `D-${dDay}` : `D+${Math.abs(dDay)}`;
-}
 
 function getDateStatusBadgeTone(dateStatus: DateStatus | null) {
   if (dateStatus === 'EXPIRED') {
@@ -50,10 +45,68 @@ function getDateStatusLabel(dateStatus: DateStatus | null) {
   return '여유';
 }
 
+const usageStatusLabels: Record<UsageStatus, string> = {
+  UNOPENED: '미개봉',
+  IN_USE: '사용중',
+  FINISHED: '사용완료',
+  DISCARDED: '폐기',
+};
+
+function getUsageStatusBadgeTone(usageStatus: UsageStatus) {
+  if (usageStatus === 'IN_USE') {
+    return 'warning';
+  }
+  if (usageStatus === 'FINISHED') {
+    return 'success';
+  }
+  if (usageStatus === 'DISCARDED') {
+    return 'danger';
+  }
+  return 'neutral';
+}
+
+function formatDashboardUnitTitle(
+  unit: DashboardPriorityProductUnit,
+  products: Dashboard['recentProducts'],
+  index: number,
+) {
+  const matchedProduct = findDashboardProduct(unit, products);
+  return formatProductDisplayName(unit) || formatProductDisplayName(matchedProduct ?? {}) || `제품명 #${index + 1}`;
+}
+
+function findDashboardProduct(unit: DashboardPriorityProductUnit, products: Dashboard['recentProducts']) {
+  return products.find((product) => product.id === unit.productId);
+}
+
+function getDashboardThumbnailImageUrl(unit: DashboardPriorityProductUnit, products: Dashboard['recentProducts']) {
+  return unit.thumbnailImageUrl ?? unit.representativeImageUrl ?? findDashboardProduct(unit, products)?.imageUrl ?? null;
+}
+
+function formatDashboardUnitNo(unit: DashboardPriorityProductUnit) {
+  return unit.unitNo ? `보유 제품 #${unit.unitNo}` : '보유 제품';
+}
+
+const deadlineBucketDefinitions = [
+  { key: 'expired', label: '만료', test: (dDay: number) => dDay < 0 },
+  { key: 'today', label: 'D-Day', test: (dDay: number) => dDay === 0 },
+  { key: 'week', label: 'D-7 이내', test: (dDay: number) => dDay >= 1 && dDay <= 7 },
+  { key: 'month', label: 'D-30 이내', test: (dDay: number) => dDay >= 8 && dDay <= 30 },
+  { key: 'roomy', label: '여유', test: (dDay: number) => dDay >= 31 },
+] as const;
+
+function createDeadlineBuckets(units: DashboardPriorityProductUnit[]) {
+  return deadlineBucketDefinitions.map((definition) => ({
+    ...definition,
+    count: units.filter((unit) => definition.test(unit.dDay)).length,
+  }));
+}
+
 export function DashboardPage() {
   const [dashboard, setDashboard] = useState<Dashboard | null>(null);
   const [loadState, setLoadState] = useState<LoadState>('idle');
   const [errorMessage, setErrorMessage] = useState('');
+  const deadlineBuckets = dashboard ? createDeadlineBuckets(dashboard.firstUseToday) : [];
+  const maxDeadlineBucketCount = Math.max(1, ...deadlineBuckets.map((bucket) => bucket.count));
 
   useEffect(() => {
     setLoadState('loading');
@@ -69,14 +122,15 @@ export function DashboardPage() {
   }, []);
 
   return (
-    <main className="page">
+    <main className="page page--dashboard prototype-app-page">
       <PageTitle
+        className="prototype-page-title prototype-page-title--dashboard"
         actions={
           <Link className="button-link" to="/products/new">
             제품 등록
           </Link>
         }
-        description="ProductUnit 기준으로 가장 임박한 사용 권장 기한을 계산하고, 오늘 먼저 써야 할 제품을 한눈에 보여줍니다."
+        description="보유한 제품별로 가장 먼저 써야 할 날짜를 계산하고, 오늘 먼저 써야 할 제품을 한눈에 보여줍니다."
         eyebrow="Dashboard"
         title="My beauty shelf"
       />
@@ -87,82 +141,79 @@ export function DashboardPage() {
       {loadState === 'success' && dashboard && (
         <>
           <section className="dashboard-metric-grid" aria-label="대시보드 주요 지표">
-            <MetricCard hint="보유 Product 기준" label="전체 제품" value={dashboard.totalProductCount} />
+            <MetricCard hint="보유 제품 기준" label="전체 제품" value={dashboard.totalProductCount} />
             <MetricCard hint="개봉 후 사용 중" label="사용중" tone="blush" value={dashboard.inUseUnitCount} />
             <MetricCard hint="아직 개봉 전" label="미개봉" tone="cream" value={dashboard.unopenedUnitCount} />
             <MetricCard hint="D-day 확인 필요" label="임박" tone="warning" value={dashboard.expiringUnitCount} />
             <MetricCard hint="상태 변경 권장" label="만료" tone="danger" value={dashboard.expiredUnitCount} />
           </section>
 
-          <section className="dashboard-grid dashboard-grid--priority">
-            <article className="dashboard-panel dashboard-panel--priority">
+          <section className="dashboard-prototype-overview" aria-label="BeautyShelf overview">
+            <article className="dashboard-prototype-chart dashboard-panel">
               <div className="section-title-row">
                 <div>
-                  <h2>오늘 먼저 쓸 제품</h2>
-                  <p>recommendedUseByDate가 가까운 ProductUnit 순서입니다.</p>
+                  <h2>기한 구간 분포</h2>
+                  <p>우선 확인할 보유 제품을 남은 기한별로 나누어 보여드려요.</p>
                 </div>
-                <Link to="/products">전체 보기</Link>
+                <Badge tone="lavender">우선 확인 {dashboard.firstUseToday.length}개</Badge>
               </div>
+              <div className="dashboard-deadline-distribution" aria-label="기한 구간별 보유 제품 수">
+                {deadlineBuckets.map((bucket) => (
+                  <div className={`dashboard-deadline-bucket dashboard-deadline-bucket--${bucket.key}`} key={bucket.key}>
+                    <span className="dashboard-deadline-bucket__label">{bucket.label}</span>
+                    <span className="dashboard-deadline-bucket__track" aria-hidden="true">
+                      <span style={{ width: `${(bucket.count / maxDeadlineBucketCount) * 100}%` }} />
+                    </span>
+                    <strong>{bucket.count}개</strong>
+                  </div>
+                ))}
+              </div>
+            </article>
 
+            <article className="dashboard-prototype-today dashboard-panel">
+              <div className="section-title-row">
+                <div>
+                  <h2>먼저 사용해야되는 제품</h2>
+                  <p>사용기한이 임박한 제품부터 보여줍니다.</p>
+                </div>
+                <Badge tone="warning">{dashboard.firstUseToday.length}개</Badge>
+              </div>
               {dashboard.firstUseToday.length === 0 ? (
                 <EmptyState
                   className="dashboard-empty-state"
-                  description="임박한 사용 권장 기한을 가진 ProductUnit이 없습니다."
-                  title="오늘 먼저 쓸 제품이 없습니다."
+                  description="현재 임박한 보유 제품이 없습니다."
+                  title="오늘 먼저 쓸 제품이 없어요."
                 />
               ) : (
-                <div className="dashboard-priority-list">
-                  {dashboard.firstUseToday.map((unit) => (
-                    <Link className="dashboard-priority-item" key={unit.id} to={`/products/${unit.productId}`}>
-                      <div>
-                        <strong>ProductUnit #{unit.id}</strong>
-                        <span>
-                          권장기한 {unit.recommendedUseByDate} · 유통기한 {unit.expirationDate}
+                <div className="dashboard-prototype-today-list">
+                  {dashboard.firstUseToday.slice(0, 2).map((unit, index) => {
+                    const displayName = formatDashboardUnitTitle(unit, dashboard.recentProducts, index);
+                    const thumbnailImageUrl = getDashboardThumbnailImageUrl(unit, dashboard.recentProducts);
+                    const deadline = resolveDeadlineBasis(unit);
+
+                    return (
+                      <Link className="dashboard-prototype-today-item" key={`${unit.productId}-${unit.productUnitId ?? index}`} to={`/products/${unit.productId}`}>
+                        {thumbnailImageUrl ? (
+                          <img className="product-image product-image--tiny" alt={displayName} src={thumbnailImageUrl} />
+                        ) : (
+                          <span className="product-image product-image--tiny product-image--placeholder" aria-hidden="true">
+                            <span />
+                          </span>
+                        )}
+                        <span className="dashboard-prototype-today-copy">
+                          <strong>{displayName}</strong>
+                          <small>{formatDashboardUnitNo(unit)} · {deadline?.label ?? '유통기한'} {formatDeadlineDate(deadline?.targetDate)}</small>
+                          {deadline?.label === '개봉 후 사용기한' && (
+                            <small>유통기한 {formatDeadlineDate(unit.expirationDate)} · {formatDDay(unit.expirationDate)}</small>
+                          )}
                         </span>
-                      </div>
-                      <div className="badge-row">
-                        <Badge tone={getDdayBadgeTone(unit.dDay)}>{formatDday(unit.dDay)}</Badge>
-                        <Badge tone={unit.usageStatus === 'IN_USE' ? 'blush' : 'neutral'}>
-                          {unit.usageStatus === 'IN_USE' ? '사용중' : '미개봉'}
-                        </Badge>
-                      </div>
-                    </Link>
-                  ))}
-                </div>
-              )}
-            </article>
-
-            <article className="dashboard-panel">
-              <div className="section-title-row">
-                <div>
-                  <h2>최근 알림</h2>
-                  <p>ProductUnit 기준 알림을 최근 순서로 보여줍니다.</p>
-                </div>
-                <Link to="/notifications">전체 보기</Link>
-              </div>
-
-              {dashboard.recentNotifications.length === 0 ? (
-                <EmptyState
-                  className="dashboard-empty-state"
-                  description="D-90, D-60, D-30, D-7, D-Day, 만료 알림이 생기면 이곳에 표시됩니다."
-                  title="최근 알림이 없습니다."
-                />
-              ) : (
-                <div className="dashboard-notification-list">
-                  {dashboard.recentNotifications.map((notification) => (
-                    <Link className="dashboard-notification-item" key={notification.id} to={`/products/${notification.productId}`}>
-                      <div>
-                        <strong>{notification.title}</strong>
-                        <span>{notification.message}</span>
-                      </div>
-                      <div className="badge-row">
-                        <Badge tone={notification.notificationType === 'EXPIRED' ? 'danger' : 'warning'}>
-                          {notification.notificationType.replace('_', '-')}
-                        </Badge>
-                        <Badge tone={notification.read ? 'neutral' : 'lavender'}>{notification.read ? '읽음' : '새 알림'}</Badge>
-                      </div>
-                    </Link>
-                  ))}
+                        <span className="dashboard-prototype-today-badges">
+                          {deadline && <Badge tone={getDdayBadgeTone(unit.dDay)}>{formatDDay(deadline.targetDate)} · {deadline.label}</Badge>}
+                          <Badge tone={getUsageStatusBadgeTone(unit.usageStatus)}>{usageStatusLabels[unit.usageStatus]}</Badge>
+                        </span>
+                      </Link>
+                    );
+                  })}
                 </div>
               )}
             </article>
@@ -172,7 +223,7 @@ export function DashboardPage() {
             <div className="section-title-row">
               <div>
                 <h2>최근 등록 제품</h2>
-                <p>제품 목록은 Product 단위, 기한 표시는 가장 임박한 ProductUnit 기준입니다.</p>
+                <p>최근 등록한 제품과 가장 가까운 기한을 보여드립니다.</p>
               </div>
               <Link to="/products">제품 목록</Link>
             </div>
@@ -190,21 +241,29 @@ export function DashboardPage() {
               />
             ) : (
               <div className="dashboard-recent-products">
-                {dashboard.recentProducts.map((product) => (
+                {dashboard.recentProducts.map((product) => {
+                  const deadline = resolveDeadlineBasis({
+                    usageStatus: product.nearestUsageStatus,
+                    expirationDate: product.nearestExpirationDate,
+                    openedExpirationDate: product.nearestOpenedExpirationDate,
+                  });
+                  return (
                   <Link className="dashboard-product-row" key={product.id} to={`/products/${product.id}`}>
                     <span className="inline-product">
                       {product.imageUrl && <img alt={product.productName} src={product.imageUrl} />}
                       <span>
-                        <strong>{[product.brand, product.productName].filter(Boolean).join(' / ')}</strong>
+                        <strong>{formatProductDisplayName(product)}</strong>
                         <small>{product.categoryName}</small>
                       </span>
                     </span>
                     <span className="badge-row">
-                      {product.nearestDDay !== null && <Badge tone={getDdayBadgeTone(product.nearestDDay)}>{formatDday(product.nearestDDay)}</Badge>}
+                      {deadline && <Badge tone={getDdayBadgeTone(product.nearestDDay)}>{formatDDay(deadline.targetDate)}</Badge>}
+                      {deadline && <Badge tone="lavender">{deadline.label}</Badge>}
                       <Badge tone={getDateStatusBadgeTone(product.nearestDateStatus)}>{getDateStatusLabel(product.nearestDateStatus)}</Badge>
                     </span>
                   </Link>
-                ))}
+                  );
+                })}
               </div>
             )}
           </section>

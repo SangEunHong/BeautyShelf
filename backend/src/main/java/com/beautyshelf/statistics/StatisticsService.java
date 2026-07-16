@@ -2,12 +2,15 @@ package com.beautyshelf.statistics;
 
 import com.beautyshelf.product.Product;
 import com.beautyshelf.product.ProductRepository;
+import com.beautyshelf.product.ProductStatusLogRepository;
 import com.beautyshelf.product.ProductUnit;
+import com.beautyshelf.product.ProductUnitRepository;
 import com.beautyshelf.product.UsageStatus;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -16,9 +19,17 @@ import org.springframework.util.StringUtils;
 public class StatisticsService {
 
     private final ProductRepository productRepository;
+    private final ProductUnitRepository productUnitRepository;
+    private final ProductStatusLogRepository productStatusLogRepository;
 
-    public StatisticsService(ProductRepository productRepository) {
+    public StatisticsService(
+        ProductRepository productRepository,
+        ProductUnitRepository productUnitRepository,
+        ProductStatusLogRepository productStatusLogRepository
+    ) {
         this.productRepository = productRepository;
+        this.productUnitRepository = productUnitRepository;
+        this.productStatusLogRepository = productStatusLogRepository;
     }
 
     @Transactional(readOnly = true)
@@ -80,6 +91,16 @@ public class StatisticsService {
         return new RepurchaseStatisticsResponse(products.size(), products);
     }
 
+    @Transactional(readOnly = true)
+    public List<StatusChangedProductUnitResponse> getFinishedProducts(Long userId) {
+        return getStatusChangedProducts(userId, UsageStatus.FINISHED);
+    }
+
+    @Transactional(readOnly = true)
+    public List<StatusChangedProductUnitResponse> getDiscardedProducts(Long userId) {
+        return getStatusChangedProducts(userId, UsageStatus.DISCARDED);
+    }
+
     private RepurchaseProductResponse toRepurchaseProductResponse(Product product) {
         long registeredDateCount = product.getUnits()
             .stream()
@@ -108,5 +129,31 @@ public class StatisticsService {
             .flatMap(product -> product.getUnits().stream())
             .filter(unit -> unit.getUsageStatus() == usageStatus)
             .count();
+    }
+
+    private List<StatusChangedProductUnitResponse> getStatusChangedProducts(Long userId, UsageStatus usageStatus) {
+        return productUnitRepository.findByUserIdAndUsageStatusOrderByUpdatedAtDesc(userId, usageStatus)
+            .stream()
+            .map(unit -> StatusChangedProductUnitResponse.from(
+                unit,
+                findLatestStatusChangedDate(unit, usageStatus),
+                null
+            ))
+            .sorted(Comparator.comparing(
+                StatusChangedProductUnitResponse::statusChangedDate,
+                Comparator.nullsLast(Comparator.reverseOrder())
+            ))
+            .toList();
+    }
+
+    private java.time.LocalDateTime findLatestStatusChangedDate(ProductUnit unit, UsageStatus usageStatus) {
+        return productStatusLogRepository.findChangedDatesByProductUnitIdAndToStatus(
+                unit.getId(),
+                usageStatus,
+                PageRequest.of(0, 1)
+            )
+            .stream()
+            .findFirst()
+            .orElse(null);
     }
 }

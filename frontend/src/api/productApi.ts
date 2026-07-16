@@ -8,8 +8,14 @@ export type ProductImageSourceType = 'NAVER' | 'DIRECT';
 
 export type ProductUnitRequest = {
   expirationDate: string;
+  usageStatus?: UsageStatus | null;
+  openedDate?: string | null;
   storageLocation?: string | null;
   memo?: string | null;
+};
+
+export type ProductUnitBulkCreateRequest = ProductUnitRequest & {
+  quantity: number;
 };
 
 export type ProductCreateRequest = {
@@ -73,6 +79,9 @@ export type ProductSummary = {
   nearestRecommendedUseByDate: string | null;
   nearestDDay: number | null;
   nearestDateStatus: DateStatus | null;
+  nearestUsageStatus: UsageStatus | null;
+  nearestExpirationDate: string | null;
+  nearestOpenedExpirationDate: string | null;
   multipleOwned: boolean;
   repurchase: boolean;
   createdAt: string;
@@ -127,6 +136,10 @@ export function deleteProduct(productId: number) {
 
 export function addProductUnit(productId: number, request: ProductUnitRequest) {
   return postApi<ProductUnit, ProductUnitRequest>(`/api/products/${productId}/units`, request);
+}
+
+export function addProductUnits(productId: number, request: ProductUnitBulkCreateRequest) {
+  return postApi<ProductUnit[], ProductUnitBulkCreateRequest>(`/api/products/${productId}/units/bulk`, request);
 }
 
 export function getProductUnits(productId: number) {

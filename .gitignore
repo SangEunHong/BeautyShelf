@@ -2,6 +2,7 @@ backend/build/
 backend/bin/
 backend/.gradle/
 backend/src/main/resources/application-secret.yml
+backend/config/application-secret.yml
 frontend/node_modules/
 frontend/dist/
 frontend/.vite/

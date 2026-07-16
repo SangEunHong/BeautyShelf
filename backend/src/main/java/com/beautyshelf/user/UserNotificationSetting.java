@@ -12,6 +12,7 @@ import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 
 @Entity
 @Table(name = "user_notification_settings")
@@ -21,6 +22,7 @@ public class UserNotificationSetting {
     public static final int DEFAULT_EXPIRY_ALERT_DAYS = 30;
     public static final boolean DEFAULT_EXPIRED_ALERT_ENABLED = true;
     public static final boolean DEFAULT_CHATBOT_ALERT_ENABLED = false;
+    public static final LocalTime DEFAULT_ALERT_TIME = LocalTime.of(7, 0);
     public static final int MIN_EXPIRY_ALERT_DAYS = 1;
     public static final int MAX_EXPIRY_ALERT_DAYS = 365;
 
@@ -37,6 +39,9 @@ public class UserNotificationSetting {
 
     @Column(name = "expiry_alert_days", nullable = false)
     private int expiryAlertDays;
+
+    @Column(name = "alert_time", nullable = false)
+    private LocalTime alertTime;
 
     @Column(name = "expired_alert_enabled", nullable = false)
     private boolean expiredAlertEnabled;
@@ -57,6 +62,7 @@ public class UserNotificationSetting {
         this.user = user;
         expiryAlertEnabled = DEFAULT_EXPIRY_ALERT_ENABLED;
         expiryAlertDays = DEFAULT_EXPIRY_ALERT_DAYS;
+        alertTime = DEFAULT_ALERT_TIME;
         expiredAlertEnabled = DEFAULT_EXPIRED_ALERT_ENABLED;
         chatbotAlertEnabled = DEFAULT_CHATBOT_ALERT_ENABLED;
     }
@@ -75,6 +81,10 @@ public class UserNotificationSetting {
 
     public int getExpiryAlertDays() {
         return expiryAlertDays;
+    }
+
+    public LocalTime getAlertTime() {
+        return alertTime;
     }
 
     public boolean isExpiredAlertEnabled() {
@@ -96,12 +106,14 @@ public class UserNotificationSetting {
     public void update(
         boolean expiryAlertEnabled,
         int expiryAlertDays,
+        LocalTime alertTime,
         boolean expiredAlertEnabled,
         boolean chatbotAlertEnabled
     ) {
         validateExpiryAlertDays(expiryAlertDays);
         this.expiryAlertEnabled = expiryAlertEnabled;
         this.expiryAlertDays = expiryAlertDays;
+        this.alertTime = alertTime;
         this.expiredAlertEnabled = expiredAlertEnabled;
         this.chatbotAlertEnabled = chatbotAlertEnabled;
     }

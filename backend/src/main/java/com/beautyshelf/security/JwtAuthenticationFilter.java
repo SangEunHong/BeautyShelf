@@ -9,6 +9,7 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.util.Set;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -23,6 +24,24 @@ import org.springframework.web.filter.OncePerRequestFilter;
 @Component
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
+    private static final Set<String> PUBLIC_PATHS = Set.of(
+        "/api/health",
+        "/api/categories",
+        "/api/auth/signup",
+        "/api/auth/login",
+        "/api/auth/email-verification/send",
+        "/api/auth/email-verification/verify",
+        "/api/auth/find-id",
+        "/api/auth/password-reset/request",
+        "/api/auth/password-reset/code/send",
+        "/api/auth/password-reset/code/verify",
+        "/api/auth/password-reset/confirm",
+        "/api/auth/kakao/login",
+        "/api/auth/kakao/callback",
+        "/api/chatbot/kakao/skill",
+        "/api/chatbot/kakao/channel-url"
+    );
+
     private final JwtTokenProvider jwtTokenProvider;
     private final CustomUserDetailsService userDetailsService;
     private final ObjectMapper objectMapper;
@@ -35,6 +54,15 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         this.jwtTokenProvider = jwtTokenProvider;
         this.userDetailsService = userDetailsService;
         this.objectMapper = objectMapper;
+    }
+
+    @Override
+    protected boolean shouldNotFilter(HttpServletRequest request) {
+        String path = request.getServletPath();
+        return PUBLIC_PATHS.contains(path)
+            || path.equals("/swagger-ui.html")
+            || path.startsWith("/swagger-ui/")
+            || path.startsWith("/v3/api-docs/");
     }
 
     @Override

@@ -3,6 +3,7 @@ package com.beautyshelf.common.error;
 import com.beautyshelf.common.api.ApiError;
 import com.beautyshelf.common.api.ApiResponse;
 import com.beautyshelf.auth.DuplicateEmailException;
+import com.beautyshelf.auth.email.EmailVerificationException;
 import com.beautyshelf.notification.NotificationNotFoundException;
 import com.beautyshelf.product.ProductNotFoundException;
 import com.beautyshelf.product.ProductUnitNotFoundException;
@@ -50,6 +51,12 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiResponse<Void>> handleDuplicateEmail(DuplicateEmailException exception) {
         return ResponseEntity.status(HttpStatus.CONFLICT)
             .body(ApiResponse.error(ApiError.of("DUPLICATE_EMAIL", exception.getMessage())));
+    }
+
+    @ExceptionHandler(EmailVerificationException.class)
+    public ResponseEntity<ApiResponse<Void>> handleEmailVerification(EmailVerificationException exception) {
+        return ResponseEntity.badRequest()
+            .body(ApiResponse.error(ApiError.of(exception.getCode(), exception.getMessage())));
     }
 
     @ExceptionHandler(BadCredentialsException.class)

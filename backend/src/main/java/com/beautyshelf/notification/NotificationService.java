@@ -5,30 +5,48 @@ import com.beautyshelf.product.ProductExpirationInfo;
 import com.beautyshelf.product.ProductUnit;
 import com.beautyshelf.product.ProductUnitRepository;
 import com.beautyshelf.product.UsageStatus;
+import com.beautyshelf.user.UserNotificationSettingRepository;
+import com.beautyshelf.user.UserNotificationSetting;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 @Service
 public class NotificationService {
 
+    private static final Logger log = LoggerFactory.getLogger(NotificationService.class);
+
     private final NotificationRepository notificationRepository;
     private final ProductUnitRepository productUnitRepository;
+    private final UserNotificationSettingRepository notificationSettingRepository;
     private final Clock clock;
 
     public NotificationService(
         NotificationRepository notificationRepository,
         ProductUnitRepository productUnitRepository,
+        UserNotificationSettingRepository notificationSettingRepository,
         Clock clock
     ) {
         this.notificationRepository = notificationRepository;
         this.productUnitRepository = productUnitRepository;
+        this.notificationSettingRepository = notificationSettingRepository;
         this.clock = clock;
+    }
+
+    @Transactional(readOnly = true)
+    public List<Long> findEnabledUserIdsByAlertTime(LocalTime alertTime) {
+        return notificationSettingRepository.findEnabledUserIdsByAlertTime(
+            alertTime,
+            UserNotificationSetting.DEFAULT_ALERT_TIME
+        );
     }
 
     @Transactional
@@ -42,19 +60,36 @@ public class NotificationService {
             UsageStatus.UNOPENED,
             UsageStatus.IN_USE
         ));
+        return generateNotifications(units, baseDate);
+    }
+
+    @Transactional
+    public int generateNotificationsForUser(Long userId, LocalDate baseDate) {
+        List<ProductUnit> units = productUnitRepository.findByProductUserIdAndUsageStatusIn(
+            userId,
+            List.of(UsageStatus.UNOPENED, UsageStatus.IN_USE)
+        );
+        return generateNotifications(units, baseDate);
+    }
+
+    private int generateNotifications(List<ProductUnit> units, LocalDate baseDate) {
         int createdCount = 0;
 
         for (ProductUnit unit : units) {
-            ProductExpirationInfo expirationInfo = ProductExpirationCalculator.calculate(unit, baseDate);
-            Optional<NotificationType> notificationType = resolveNotificationType(
-                ChronoUnit.DAYS.between(baseDate, expirationInfo.recommendedUseByDate())
-            );
-            if (notificationType.isEmpty()) {
-                continue;
-            }
+            try {
+                ProductExpirationInfo expirationInfo = ProductExpirationCalculator.calculate(unit, baseDate);
+                Optional<NotificationType> notificationType = resolveNotificationType(
+                    ChronoUnit.DAYS.between(baseDate, expirationInfo.recommendedUseByDate())
+                );
+                if (notificationType.isEmpty()) {
+                    continue;
+                }
 
-            if (createIfNotExists(unit, notificationType.get(), expirationInfo.recommendedUseByDate())) {
-                createdCount++;
+                if (createIfNotExists(unit, notificationType.get(), expirationInfo.recommendedUseByDate())) {
+                    createdCount++;
+                }
+            } catch (RuntimeException exception) {
+                log.warn("Failed to generate notification for product unit {}.", unit.getId(), exception);
             }
         }
 
@@ -101,7 +136,11 @@ public class NotificationService {
         NotificationType notificationType,
         LocalDate recommendedUseByDate
     ) {
-        if (notificationRepository.existsByProductUnitIdAndNotificationType(unit.getId(), notificationType)) {
+        if (notificationRepository.existsByProductUnitIdAndNotificationTypeAndTargetDate(
+            unit.getId(),
+            notificationType,
+            recommendedUseByDate
+        )) {
             return false;
         }
 
@@ -111,6 +150,7 @@ public class NotificationService {
                 unit.getProduct(),
                 unit,
                 notificationType,
+                recommendedUseByDate,
                 title(notificationType),
                 message(unit, notificationType, recommendedUseByDate)
             ));
@@ -121,12 +161,6 @@ public class NotificationService {
     }
 
     private Optional<NotificationType> resolveNotificationType(long dDay) {
-        if (dDay == 90) {
-            return Optional.of(NotificationType.D_90);
-        }
-        if (dDay == 60) {
-            return Optional.of(NotificationType.D_60);
-        }
         if (dDay == 30) {
             return Optional.of(NotificationType.D_30);
         }
@@ -136,16 +170,12 @@ public class NotificationService {
         if (dDay == 0) {
             return Optional.of(NotificationType.D_DAY);
         }
-        if (dDay < 0) {
-            return Optional.of(NotificationType.EXPIRED);
-        }
-
         return Optional.empty();
     }
 
     private NotificationResponse toResponse(Notification notification, LocalDate baseDate) {
         ProductExpirationInfo expirationInfo = ProductExpirationCalculator.calculate(notification.getProductUnit(), baseDate);
-        return NotificationResponse.from(notification, expirationInfo.recommendedUseByDate());
+        return NotificationResponse.from(notification, expirationInfo);
     }
 
     private String title(NotificationType notificationType) {

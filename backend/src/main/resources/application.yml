@@ -2,12 +2,23 @@ spring:
   application:
     name: beautyshelf
   config:
-    import: optional:application-secret.yml
+    import: optional:file:./config/application-secret.yml
   datasource:
     url: ${DB_URL:jdbc:mysql://localhost:3306/beautyshelf?serverTimezone=Asia/Seoul&characterEncoding=UTF-8}
-    username: ${DB_USERNAME:beautyshelf}
+    username: ${DB_USERNAME:root}
     password: ${DB_PASSWORD:}
     driver-class-name: com.mysql.cj.jdbc.Driver
+  mail:
+    host: ${MAIL_HOST:}
+    port: ${MAIL_PORT:587}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      mail:
+        smtp:
+          auth: ${MAIL_SMTP_AUTH:true}
+          starttls:
+            enable: ${MAIL_SMTP_STARTTLS_ENABLE:true}
   jpa:
     hibernate:
       ddl-auto: validate
@@ -47,3 +58,10 @@ app:
       channel-url: ${KAKAO_CHATBOT_CHANNEL_URL:https://pf.kakao.com}
   web:
     app-url: ${WEB_APP_URL:http://localhost:5173}
+  email-verification:
+    expiration-minutes: ${EMAIL_VERIFICATION_EXPIRATION_MINUTES:5}
+    resend-seconds: ${EMAIL_VERIFICATION_RESEND_SECONDS:60}
+    max-attempts: ${EMAIL_VERIFICATION_MAX_ATTEMPTS:5}
+    from: ${MAIL_FROM:no-reply@beautyshelf.local}
+    from-name: ${MAIL_FROM_NAME:BeautyShelf}
+    log-code: ${EMAIL_VERIFICATION_LOG_CODE:false}

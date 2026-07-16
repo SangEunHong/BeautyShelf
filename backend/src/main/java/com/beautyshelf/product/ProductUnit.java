@@ -57,10 +57,20 @@ public class ProductUnit {
     }
 
     public ProductUnit(LocalDate expirationDate, String storageLocation, String memo) {
+        this(expirationDate, UsageStatus.UNOPENED, null, storageLocation, memo);
+    }
+
+    public ProductUnit(
+        LocalDate expirationDate,
+        UsageStatus usageStatus,
+        LocalDate openedDate,
+        String storageLocation,
+        String memo
+    ) {
         this.expirationDate = expirationDate;
         this.storageLocation = storageLocation;
         this.memo = memo;
-        this.usageStatus = UsageStatus.UNOPENED;
+        applyInitialStatus(usageStatus, openedDate);
     }
 
     void assignProduct(Product product) {
@@ -123,6 +133,27 @@ public class ProductUnit {
         this.openedDate = openedDate;
         this.usageStatus = UsageStatus.IN_USE;
         return previousStatus;
+    }
+
+    private void applyInitialStatus(UsageStatus requestedStatus, LocalDate requestedOpenedDate) {
+        UsageStatus initialStatus = requestedStatus == null ? UsageStatus.UNOPENED : requestedStatus;
+
+        if (initialStatus == UsageStatus.UNOPENED) {
+            usageStatus = UsageStatus.UNOPENED;
+            openedDate = null;
+            return;
+        }
+
+        if (initialStatus == UsageStatus.IN_USE) {
+            if (requestedOpenedDate == null) {
+                throw new IllegalArgumentException("openedDate is required when usageStatus is IN_USE.");
+            }
+            usageStatus = UsageStatus.IN_USE;
+            openedDate = requestedOpenedDate;
+            return;
+        }
+
+        throw new IllegalArgumentException("Only UNOPENED or IN_USE can be used for new product units.");
     }
 
     public UsageStatus finish() {

@@ -11,7 +11,10 @@ import com.beautyshelf.chatbot.KakaoChatbotUserRepository;
 import com.beautyshelf.social.SocialAccountRepository;
 import com.beautyshelf.social.SocialProvider;
 import java.util.Optional;
+import java.time.LocalTime;
 import org.junit.jupiter.api.Test;
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.util.ReflectionTestUtils;
 
 public class UserProfileServiceTest {
@@ -21,11 +24,13 @@ public class UserProfileServiceTest {
         mock(UserNotificationSettingRepository.class);
     private final SocialAccountRepository socialAccountRepository = mock(SocialAccountRepository.class);
     private final KakaoChatbotUserRepository kakaoChatbotUserRepository = mock(KakaoChatbotUserRepository.class);
+    private final PasswordEncoder passwordEncoder = mock(PasswordEncoder.class);
     private final UserProfileService userProfileService = new UserProfileService(
         userRepository,
         notificationSettingRepository,
         socialAccountRepository,
-        kakaoChatbotUserRepository
+        kakaoChatbotUserRepository,
+        passwordEncoder
     );
 
     @Test
@@ -101,10 +106,104 @@ public class UserProfileServiceTest {
 
         assertThatThrownBy(() -> userProfileService.updateNotificationSetting(
             1L,
-            new UpdateNotificationSettingRequest(true, 366, true, false)
+            new UpdateNotificationSettingRequest(true, 366, LocalTime.of(7, 0), true, false)
         ))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessageContaining("expiryAlertDays");
+    }
+
+    @Test
+    public void verifyCurrentPasswordReturnsVerifiedForMatchingLocalPassword() {
+        User user = user(1L, "beauty@example.com", "name", LoginType.LOCAL);
+        when(userRepository.findById(1L)).thenReturn(Optional.of(user));
+        when(passwordEncoder.matches("current-password", "password")).thenReturn(true);
+
+        VerifyCurrentPasswordResponse response = userProfileService.verifyCurrentPassword(
+            1L,
+            new VerifyCurrentPasswordRequest("current-password")
+        );
+
+        assertThat(response.verified()).isTrue();
+    }
+
+    @Test
+    public void verifyCurrentPasswordRejectsWrongPassword() {
+        User user = user(1L, "beauty@example.com", "name", LoginType.LOCAL);
+        when(userRepository.findById(1L)).thenReturn(Optional.of(user));
+        when(passwordEncoder.matches("wrong-password", "password")).thenReturn(false);
+
+        assertThatThrownBy(() -> userProfileService.verifyCurrentPassword(
+            1L,
+            new VerifyCurrentPasswordRequest("wrong-password")
+        )).isInstanceOf(BadCredentialsException.class);
+    }
+
+    @Test
+    public void updatePasswordRejectsKakaoOnlyUser() {
+        User user = user(1L, "kakao@example.com", "name", LoginType.KAKAO);
+        when(userRepository.findById(1L)).thenReturn(Optional.of(user));
+
+        assertThatThrownBy(() -> userProfileService.updatePassword(
+            1L,
+            new UpdatePasswordRequest("current-password", "new-password!", "new-password!")
+        )).isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("Kakao");
+    }
+
+    @Test
+    public void updatePasswordRejectsSamePassword() {
+        User user = user(1L, "beauty@example.com", "name", LoginType.LOCAL);
+        when(userRepository.findById(1L)).thenReturn(Optional.of(user));
+        when(passwordEncoder.matches("current-password", "password")).thenReturn(true);
+        when(passwordEncoder.matches("current-password", "password")).thenReturn(true);
+
+        assertThatThrownBy(() -> userProfileService.updatePassword(
+            1L,
+            new UpdatePasswordRequest("current-password", "current-password", "current-password")
+        )).isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("different");
+    }
+
+    @Test
+    public void updatePasswordRejectsPasswordWithoutSpecialCharacter() {
+        User user = user(1L, "beauty@example.com", "name", LoginType.LOCAL);
+        when(userRepository.findById(1L)).thenReturn(Optional.of(user));
+        when(passwordEncoder.matches("current-password", "password")).thenReturn(true);
+
+        assertThatThrownBy(() -> userProfileService.updatePassword(
+            1L,
+            new UpdatePasswordRequest("current-password", "newpassword", "newpassword")
+        )).isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("special character");
+    }
+
+    @Test
+    public void updatePasswordRejectsDifferentConfirmation() {
+        User user = user(1L, "beauty@example.com", "name", LoginType.LOCAL);
+        when(userRepository.findById(1L)).thenReturn(Optional.of(user));
+        when(passwordEncoder.matches("current-password", "password")).thenReturn(true);
+
+        assertThatThrownBy(() -> userProfileService.updatePassword(
+            1L,
+            new UpdatePasswordRequest("current-password", "new-password!", "different-password!")
+        )).isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("confirmation");
+    }
+
+    @Test
+    public void updatePasswordEncodesNewPasswordAfterVerifyingCurrentPassword() {
+        User user = user(1L, "beauty@example.com", "name", LoginType.LOCAL);
+        when(userRepository.findById(1L)).thenReturn(Optional.of(user));
+        when(passwordEncoder.matches("current-password", "password")).thenReturn(true);
+        when(passwordEncoder.matches("new-password!", "password")).thenReturn(false);
+        when(passwordEncoder.encode("new-password!")).thenReturn("new-encoded-password");
+
+        userProfileService.updatePassword(
+            1L,
+            new UpdatePasswordRequest("current-password", "new-password!", "new-password!")
+        );
+
+        assertThat(user.getPassword()).isEqualTo("new-encoded-password");
     }
 
     private User user(Long id, String email, String nickname, LoginType loginType) {

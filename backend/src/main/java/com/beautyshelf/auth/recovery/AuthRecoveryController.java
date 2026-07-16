@@ -1,5 +1,8 @@
 package com.beautyshelf.auth.recovery;
 
+import com.beautyshelf.auth.email.EmailVerificationResponse;
+import com.beautyshelf.auth.email.EmailVerificationSendRequest;
+import com.beautyshelf.auth.email.EmailVerificationVerifyRequest;
 import com.beautyshelf.common.api.ApiResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -26,7 +29,23 @@ public class AuthRecoveryController {
         return ApiResponse.ok(authRecoveryService.findId(request));
     }
 
-    @Operation(summary = "비밀번호 재설정 요청", description = "가입 이메일로 비밀번호 재설정 토큰을 발급합니다. local/dev 환경에서만 devResetUrl을 반환합니다.")
+    @Operation(summary = "비밀번호 재설정 인증번호 발송", description = "이메일 존재 여부를 노출하지 않고 인증번호 발송을 요청합니다.")
+    @PostMapping("/password-reset/code/send")
+    public ApiResponse<EmailVerificationResponse> sendPasswordResetCode(
+        @Valid @RequestBody EmailVerificationSendRequest request
+    ) {
+        return ApiResponse.ok(authRecoveryService.sendPasswordResetCode(request));
+    }
+
+    @Operation(summary = "비밀번호 재설정 인증번호 확인", description = "인증 성공 시 일회성 재설정 토큰을 한 번만 반환합니다.")
+    @PostMapping("/password-reset/code/verify")
+    public ApiResponse<PasswordResetCodeVerificationResponse> verifyPasswordResetCode(
+        @Valid @RequestBody EmailVerificationVerifyRequest request
+    ) {
+        return ApiResponse.ok(authRecoveryService.verifyPasswordResetCode(request));
+    }
+
+    @Operation(summary = "비밀번호 재설정 인증번호 발송 요청", description = "이전 클라이언트 호환성을 위한 인증번호 발송 요청입니다.")
     @PostMapping("/password-reset/request")
     public ApiResponse<PasswordResetResponse> requestPasswordReset(
         @Valid @RequestBody PasswordResetRequest request
@@ -34,7 +53,7 @@ public class AuthRecoveryController {
         return ApiResponse.ok(authRecoveryService.requestPasswordReset(request));
     }
 
-    @Operation(summary = "비밀번호 재설정 실행", description = "유효한 재설정 토큰으로 비밀번호를 변경합니다.")
+    @Operation(summary = "비밀번호 재설정", description = "인증 완료 후 발급된 일회성 토큰으로 비밀번호를 변경합니다.")
     @PostMapping("/password-reset/confirm")
     public ApiResponse<PasswordResetResponse> confirmPasswordReset(
         @Valid @RequestBody PasswordResetConfirmRequest request

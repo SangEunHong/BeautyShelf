@@ -1,10 +1,13 @@
 package com.beautyshelf.auth;
 
 import com.beautyshelf.security.JwtTokenProvider;
+import com.beautyshelf.auth.email.EmailVerificationCode;
+import com.beautyshelf.auth.email.EmailVerificationService;
 import com.beautyshelf.user.LoginType;
 import com.beautyshelf.user.User;
 import com.beautyshelf.user.UserRepository;
 import com.beautyshelf.user.UserResponse;
+import java.time.LocalDateTime;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -16,32 +19,74 @@ public class AuthService {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtTokenProvider jwtTokenProvider;
+    private final EmailVerificationService emailVerificationService;
 
     public AuthService(
         UserRepository userRepository,
         PasswordEncoder passwordEncoder,
-        JwtTokenProvider jwtTokenProvider
+        JwtTokenProvider jwtTokenProvider,
+        EmailVerificationService emailVerificationService
     ) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtTokenProvider = jwtTokenProvider;
+        this.emailVerificationService = emailVerificationService;
     }
 
     @Transactional
     public UserResponse signup(SignupRequest request) {
+        validateRequiredAgreements(request);
+
         String email = request.email().trim().toLowerCase();
         if (userRepository.existsByEmail(email)) {
             throw new DuplicateEmailException(email);
         }
+        EmailVerificationCode verificationCode = emailVerificationService.getValidSignupVerification(email);
 
+        LocalDateTime agreedAt = LocalDateTime.now();
+        boolean marketingAgreed = Boolean.TRUE.equals(request.marketingAgreed());
         User user = new User(
             email,
             passwordEncoder.encode(request.password()),
             request.nickname().trim(),
-            LoginType.LOCAL
+            LoginType.LOCAL,
+            true,
+            true,
+            marketingAgreed,
+            agreedAt,
+            agreedAt,
+            marketingAgreed ? agreedAt : null
         );
 
-        return UserResponse.from(userRepository.save(user));
+        User savedUser = userRepository.save(user);
+        emailVerificationService.markUsed(verificationCode);
+
+        return UserResponse.from(savedUser);
+    }
+
+    private void validateRequiredAgreements(SignupRequest request) {
+        if (!Boolean.TRUE.equals(request.termsAgreed())) {
+            throw new IllegalArgumentException("이용약관에 동의해주세요.");
+        }
+        if (!Boolean.TRUE.equals(request.privacyAgreed())) {
+            throw new IllegalArgumentException("개인정보 처리방침에 동의해주세요.");
+        }
+    }
+
+    @Transactional
+    public UserResponse agreeTerms(Long userId, TermsAgreementRequest request) {
+        if (!Boolean.TRUE.equals(request.termsAgreed())) {
+            throw new IllegalArgumentException("이용약관에 동의해주세요.");
+        }
+        if (!Boolean.TRUE.equals(request.privacyAgreed())) {
+            throw new IllegalArgumentException("개인정보 처리방침에 동의해주세요.");
+        }
+
+        User user = userRepository.findById(userId)
+            .orElseThrow(() -> new BadCredentialsException("Authenticated user was not found."));
+        user.updateTermsAgreement(Boolean.TRUE.equals(request.marketingAgreed()));
+
+        return UserResponse.from(user);
     }
 
     @Transactional(readOnly = true)

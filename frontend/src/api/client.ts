@@ -14,6 +14,18 @@ export type ApiResponse<T> = {
   timestamp: string;
 };
 
+export class ApiRequestError extends Error {
+  readonly code: string;
+  readonly status: number;
+
+  constructor(code: string, message: string, status: number) {
+    super(message);
+    this.name = 'ApiRequestError';
+    this.code = code;
+    this.status = status;
+  }
+}
+
 export async function getApi<T>(path: string): Promise<T> {
   return requestApi<T>(path, { method: 'GET' });
 }
@@ -23,6 +35,17 @@ export async function postApi<T, B>(path: string, body: B): Promise<T> {
     method: 'POST',
     body: JSON.stringify(body),
   });
+}
+
+export async function postPublicApi<T, B>(path: string, body: B): Promise<T> {
+  return requestApi<T>(
+    path,
+    {
+      method: 'POST',
+      body: JSON.stringify(body),
+    },
+    { skipAuth: true, skipUnauthorizedRedirect: true },
+  );
 }
 
 export async function patchApi<T, B>(path: string, body: B): Promise<T> {
@@ -48,12 +71,17 @@ export function clearAccessToken() {
   localStorage.removeItem(ACCESS_TOKEN_KEY);
 }
 
-async function requestApi<T>(path: string, options: RequestInit): Promise<T> {
+type RequestOptions = {
+  skipAuth?: boolean;
+  skipUnauthorizedRedirect?: boolean;
+};
+
+async function requestApi<T>(path: string, options: RequestInit, requestOptions: RequestOptions = {}): Promise<T> {
   const headers = new Headers(options.headers);
   headers.set('Content-Type', 'application/json');
 
   const accessToken = getAccessToken();
-  if (accessToken) {
+  if (accessToken && !requestOptions.skipAuth) {
     headers.set('Authorization', `Bearer ${accessToken}`);
   }
 
@@ -64,11 +92,19 @@ async function requestApi<T>(path: string, options: RequestInit): Promise<T> {
   const body = (await response.json()) as ApiResponse<T>;
 
   if (!response.ok || !body.success) {
-    if (response.status === 401 && !window.location.pathname.startsWith('/login')) {
+    if (
+      response.status === 401
+      && !requestOptions.skipUnauthorizedRedirect
+      && !window.location.pathname.startsWith('/login')
+    ) {
       clearAccessToken();
       window.location.href = '/login';
     }
-    throw new Error(body.error?.message ?? 'API request failed.');
+    throw new ApiRequestError(
+      body.error?.code ?? 'API_REQUEST_FAILED',
+      body.error?.message ?? 'API request failed.',
+      response.status,
+    );
   }
 
   return body.data;

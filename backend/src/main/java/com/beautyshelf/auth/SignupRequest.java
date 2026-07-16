@@ -1,7 +1,9 @@
 package com.beautyshelf.auth;
 
 import jakarta.validation.constraints.Email;
+import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 public record SignupRequest(
@@ -11,10 +13,19 @@ public record SignupRequest(
 
     @NotBlank
     @Size(min = 8, max = 100)
+    @Pattern(regexp = ".*[^A-Za-z0-9].*", message = "Password must contain at least one special character.")
     String password,
 
     @NotBlank
     @Size(max = 100)
-    String nickname
+    String nickname,
+
+    @AssertTrue(message = "이용약관에 동의해주세요.")
+    Boolean termsAgreed,
+
+    @AssertTrue(message = "개인정보 처리방침에 동의해주세요.")
+    Boolean privacyAgreed,
+
+    Boolean marketingAgreed
 ) {
 }

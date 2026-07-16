@@ -32,6 +32,21 @@ export type RepurchaseStatistics = {
   products: RepurchaseProduct[];
 };
 
+export type StatusChangedProductUnit = {
+  productUnitId: number;
+  productId: number;
+  brand: string | null;
+  productName: string;
+  shadeName: string | null;
+  imageUrl: string | null;
+  registeredDate: string;
+  openedDate: string | null;
+  statusChangedDate: string | null;
+  expirationDate: string;
+  usageStatus: UsageStatus;
+  discardReason: string | null;
+};
+
 export function getBrandStatistics() {
   return getApi<BrandStatistics[]>('/api/statistics/brands');
 }
@@ -50,4 +65,12 @@ export function getDiscardedStatistics() {
 
 export function getRepurchaseStatistics() {
   return getApi<RepurchaseStatistics>('/api/statistics/repurchases');
+}
+
+export function getFinishedProducts() {
+  return getApi<StatusChangedProductUnit[]>('/api/statistics/finished/products');
+}
+
+export function getDiscardedProducts() {
+  return getApi<StatusChangedProductUnit[]>('/api/statistics/discarded/products');
 }

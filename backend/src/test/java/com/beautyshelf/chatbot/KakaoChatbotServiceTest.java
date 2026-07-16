@@ -6,7 +6,10 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.beautyshelf.category.CategoryRepository;
 import com.beautyshelf.product.Product;
+import com.beautyshelf.product.ProductRepository;
+import com.beautyshelf.product.ProductService;
 import com.beautyshelf.product.ProductUnit;
 import com.beautyshelf.product.ProductUnitRepository;
 import com.beautyshelf.product.ProductType;
@@ -34,7 +37,10 @@ public class KakaoChatbotServiceTest {
     private final ChatbotConnectionCodeRepository connectionCodeRepository = mock(ChatbotConnectionCodeRepository.class);
     private final ChatbotConversationLogRepository conversationLogRepository = mock(ChatbotConversationLogRepository.class);
     private final KakaoChatbotUserRepository kakaoChatbotUserRepository = mock(KakaoChatbotUserRepository.class);
+    private final ProductService productService = mock(ProductService.class);
+    private final ProductRepository productRepository = mock(ProductRepository.class);
     private final ProductUnitRepository productUnitRepository = mock(ProductUnitRepository.class);
+    private final CategoryRepository categoryRepository = mock(CategoryRepository.class);
     private final UserRepository userRepository = mock(UserRepository.class);
 
     private KakaoChatbotService kakaoChatbotService;
@@ -45,7 +51,10 @@ public class KakaoChatbotServiceTest {
             connectionCodeRepository,
             conversationLogRepository,
             kakaoChatbotUserRepository,
+            productService,
+            productRepository,
             productUnitRepository,
+            categoryRepository,
             userRepository,
             FIXED_CLOCK,
             "https://pf.kakao.com/beautyshelf",

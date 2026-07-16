@@ -85,6 +85,15 @@ public class ProductController {
         return ApiResponse.ok(productService.addProductUnit(principal.userId(), productId, request));
     }
 
+    @PostMapping("/products/{productId}/units/bulk")
+    public ApiResponse<List<ProductUnitResponse>> addProductUnits(
+        @AuthenticationPrincipal AuthenticatedUser principal,
+        @PathVariable Long productId,
+        @Valid @RequestBody ProductUnitBulkCreateRequest request
+    ) {
+        return ApiResponse.ok(productService.addProductUnits(principal.userId(), productId, request));
+    }
+
     @GetMapping("/products/{productId}/units")
     public ApiResponse<List<ProductUnitResponse>> getProductUnits(
         @AuthenticationPrincipal AuthenticatedUser principal,

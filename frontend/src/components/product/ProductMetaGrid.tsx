@@ -1,10 +1,13 @@
+import { formatDeadlineDate } from '../../utils/deadline';
+
 type ProductMetaGridProps = {
   totalUnitCount: number;
   unopenedUnitCount: number;
-  nearestRecommendedUseByDate: string | null;
+  deadlineDate: string | null;
+  deadlineLabel: string | null;
 };
 
-export function ProductMetaGrid({ nearestRecommendedUseByDate, totalUnitCount, unopenedUnitCount }: ProductMetaGridProps) {
+export function ProductMetaGrid({ deadlineDate, deadlineLabel, totalUnitCount, unopenedUnitCount }: ProductMetaGridProps) {
   return (
     <div className="product-meta-grid">
       <div>
@@ -16,8 +19,8 @@ export function ProductMetaGrid({ nearestRecommendedUseByDate, totalUnitCount, u
         <span>미개봉</span>
       </div>
       <div>
-        <b>{nearestRecommendedUseByDate ?? '-'}</b>
-        <span>권장기한</span>
+        <b>{formatDeadlineDate(deadlineDate)}</b>
+        <span>{deadlineLabel ?? '기한 정보'}</span>
       </div>
     </div>
   );

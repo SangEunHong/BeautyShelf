@@ -3,6 +3,26 @@ import { Link, useNavigate } from 'react-router-dom';
 import { getKakaoLoginUrl, login } from '../api/authApi';
 import { saveAuth } from '../auth/authStore';
 import { AuthLayout } from '../components/auth/AuthLayout';
+import { PasswordVisibilityIcon } from '../components/auth/PasswordVisibilityIcon';
+
+type LoginFormErrors = Partial<Record<'email' | 'password', string>>;
+
+function validateLoginForm(email: string, password: string) {
+  const errors: LoginFormErrors = {};
+  const trimmedEmail = email.trim();
+
+  if (!trimmedEmail) {
+    errors.email = '이메일을 입력해주세요.';
+  } else if (!trimmedEmail.includes('@')) {
+    errors.email = '이메일 주소에 @를 넣어주세요.';
+  }
+
+  if (!password) {
+    errors.password = '비밀번호를 입력해주세요.';
+  }
+
+  return errors;
+}
 
 export function LoginPage() {
   const navigate = useNavigate();
@@ -10,19 +30,27 @@ export function LoginPage() {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
+  const [fieldErrors, setFieldErrors] = useState<LoginFormErrors>({});
   const [submitting, setSubmitting] = useState(false);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setSubmitting(true);
     setErrorMessage('');
 
+    const nextErrors = validateLoginForm(email, password);
+    setFieldErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) {
+      return;
+    }
+
+    setSubmitting(true);
+
     try {
-      const response = await login({ email, password });
+      const response = await login({ email: email.trim(), password });
       saveAuth(response.accessToken, response.user);
-      navigate('/');
+      navigate(response.user.termsRequired ? '/terms-consent' : '/dashboard', { replace: true });
     } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : '로그인에 실패했습니다.');
+      setErrorMessage('이메일이나 비밀번호가 잘못되었습니다.');
     } finally {
       setSubmitting(false);
     }
@@ -45,7 +73,14 @@ export function LoginPage() {
       title="True to your beauty routine."
       description="내 화장품 선반의 D-day, 개봉 후 사용기한, 임박 알림을 로그인 후 바로 확인하세요."
     >
-      <form className="auth-form auth-form--modern" onSubmit={handleSubmit}>
+      <form className="auth-form auth-form--modern" noValidate onSubmit={handleSubmit}>
+        <div className="auth-mode-switch" aria-label="로그인 회원가입 전환">
+          <Link className="is-active" to="/login">
+            로그인
+          </Link>
+          <Link to="/signup">회원가입</Link>
+        </div>
+
         <div className="auth-form__header">
           <p className="eyebrow">BeautyShelf</p>
           <h1>로그인</h1>
@@ -56,11 +91,16 @@ export function LoginPage() {
           이메일
           <input
             autoComplete="email"
-            onChange={(event) => setEmail(event.target.value)}
+            className={fieldErrors.email ? 'is-invalid' : undefined}
+            onChange={(event) => {
+              setEmail(event.target.value);
+              setFieldErrors((current) => ({ ...current, email: undefined }));
+            }}
             required
             type="email"
             value={email}
           />
+          {fieldErrors.email && <span className="auth-field-error">{fieldErrors.email}</span>}
         </label>
 
         <label>
@@ -68,7 +108,11 @@ export function LoginPage() {
           <span className="password-field">
             <input
               autoComplete="current-password"
-              onChange={(event) => setPassword(event.target.value)}
+              className={fieldErrors.password ? 'is-invalid' : undefined}
+              onChange={(event) => {
+                setPassword(event.target.value);
+                setFieldErrors((current) => ({ ...current, password: undefined }));
+              }}
               required
               type={showPassword ? 'text' : 'password'}
               value={password}
@@ -79,9 +123,10 @@ export function LoginPage() {
               onClick={() => setShowPassword((current) => !current)}
               type="button"
             >
-              {showPassword ? '◉' : '◌'}
+              <PasswordVisibilityIcon visible={showPassword} />
             </button>
           </span>
+          {fieldErrors.password && <span className="auth-field-error">{fieldErrors.password}</span>}
         </label>
 
         {errorMessage && <p className="status error">{errorMessage}</p>}
@@ -94,8 +139,10 @@ export function LoginPage() {
           카카오로 로그인
         </button>
 
-        <p className="auth-link">
-          계정이 없다면 <Link to="/signup">회원가입</Link>
+        <p className="auth-link auth-link-group auth-link-group--account">
+          <Link to="/signup">회원가입</Link>
+          <span aria-hidden="true">·</span>
+          <Link to="/find-password">비밀번호 찾기</Link>
         </p>
       </form>
     </AuthLayout>

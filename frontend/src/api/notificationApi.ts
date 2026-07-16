@@ -10,6 +10,13 @@ export type NotificationItem = {
   title: string;
   message: string;
   read: boolean;
+  brand: string | null;
+  productName: string;
+  shadeName: string | null;
+  imageUrl: string | null;
+  usageStatus: import('./productApi').UsageStatus;
+  expirationDate: string;
+  openedExpirationDate: string | null;
   recommendedUseByDate: string;
   readAt: string | null;
   createdAt: string;

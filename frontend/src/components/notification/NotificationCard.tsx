@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { NotificationItem, NotificationType } from '../../api/notificationApi';
-import { Badge } from '../ui/Badge';
+import { formatDeadlineDate, resolveDeadlineBasis } from '../../utils/deadline';
+import { formatProductDisplayName } from '../../utils/productDisplayName';
 
 const notificationTypeLabels: Record<NotificationType, string> = {
   D_90: 'D-90',
@@ -11,14 +12,16 @@ const notificationTypeLabels: Record<NotificationType, string> = {
   EXPIRED: '만료',
 };
 
-function getNotificationTone(type: NotificationType) {
+function getNotificationTitle(type: NotificationType, basisLabel: string) {
+  if (type === 'D_DAY') {
+    return `오늘은 ${basisLabel} D-Day입니다`;
+  }
   if (type === 'EXPIRED') {
-    return 'danger';
+    return `${basisLabel}이 지났습니다`;
   }
-  if (type === 'D_DAY' || type === 'D_7') {
-    return 'warning';
-  }
-  return 'lavender';
+
+  const days = notificationTypeLabels[type].replace('D-', '');
+  return `${basisLabel}까지 ${days}일 남았습니다`;
 }
 
 type NotificationCardProps = {
@@ -27,19 +30,31 @@ type NotificationCardProps = {
 };
 
 export function NotificationCard({ notification, onRead }: NotificationCardProps) {
+  const deadline = resolveDeadlineBasis(notification);
+  const basisLabel = deadline?.label ?? '유통기한';
+  const targetDate = deadline?.targetDate ?? notification.recommendedUseByDate;
+  const productName = formatProductDisplayName(notification) || notification.productName;
+
   return (
     <article className={notification.read ? 'notification-card-v2' : 'notification-card-v2 unread'}>
       <div className="notification-card-v2__icon">{notificationTypeLabels[notification.notificationType]}</div>
       <div className="notification-card-v2__content">
-        <div className="badge-row">
-          <Badge tone={getNotificationTone(notification.notificationType)}>
-            {notificationTypeLabels[notification.notificationType]}
-          </Badge>
-          <Badge tone={notification.read ? 'neutral' : 'blush'}>{notification.read ? '읽음' : '안읽음'}</Badge>
+        {!notification.read && (
+          <span className="notification-card-v2__unread">
+            <span aria-hidden="true" className="notification-card-v2__unread-dot" />
+            안읽음
+          </span>
+        )}
+        <div className="notification-card-v2__product">
+          {notification.imageUrl && <img alt={productName} src={notification.imageUrl} />}
+          <div>
+            <strong>{productName}</strong>
+            <h2>{getNotificationTitle(notification.notificationType, basisLabel)}</h2>
+            <span className="notification-card-v2__date">
+              {basisLabel} {formatDeadlineDate(targetDate)}
+            </span>
+          </div>
         </div>
-        <h2>{notification.title}</h2>
-        <p>{notification.message}</p>
-        <span>권장 사용일 {notification.recommendedUseByDate}</span>
       </div>
       <div className="notification-card-v2__actions">
         <Link className="button-link" to={`/products/${notification.productId}`}>

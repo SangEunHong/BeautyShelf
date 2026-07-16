@@ -8,6 +8,13 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.beautyshelf.auth.email.EmailVerificationCode;
+import com.beautyshelf.auth.email.EmailVerificationException;
+import com.beautyshelf.auth.email.EmailVerificationPurpose;
+import com.beautyshelf.auth.email.EmailVerificationResponse;
+import com.beautyshelf.auth.email.EmailVerificationSendRequest;
+import com.beautyshelf.auth.email.EmailVerificationService;
+import com.beautyshelf.auth.email.EmailVerificationVerifyRequest;
 import com.beautyshelf.user.LoginType;
 import com.beautyshelf.user.User;
 import com.beautyshelf.user.UserRepository;
@@ -19,7 +26,6 @@ import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
-import org.springframework.core.env.Environment;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -27,8 +33,8 @@ public class AuthRecoveryServiceTest {
 
     private final UserRepository userRepository = mock(UserRepository.class);
     private final PasswordResetTokenRepository passwordResetTokenRepository = mock(PasswordResetTokenRepository.class);
+    private final EmailVerificationService emailVerificationService = mock(EmailVerificationService.class);
     private final PasswordEncoder passwordEncoder = mock(PasswordEncoder.class);
-    private final Environment environment = mock(Environment.class);
     private final Clock clock = Clock.fixed(
         Instant.parse("2026-07-03T00:00:00Z"),
         ZoneId.of("Asia/Seoul")
@@ -36,66 +42,90 @@ public class AuthRecoveryServiceTest {
     private final AuthRecoveryService authRecoveryService = new AuthRecoveryService(
         userRepository,
         passwordResetTokenRepository,
+        emailVerificationService,
         passwordEncoder,
-        environment,
-        clock,
-        "http://localhost:5173"
+        clock
     );
 
     @Test
     public void findIdReturnsMaskedEmails() {
-        when(userRepository.findAllByNickname("상은"))
-            .thenReturn(List.of(user(1L, "beauty@example.com", "상은")));
+        when(userRepository.findAllByNickname("nickname"))
+            .thenReturn(List.of(user(1L, "beauty@example.com", "nickname")));
 
-        FindIdResponse response = authRecoveryService.findId(new FindIdRequest(" 상은 "));
+        FindIdResponse response = authRecoveryService.findId(new FindIdRequest(" nickname "));
 
         assertThat(response.maskedEmails()).containsExactly("bea***@example.com");
     }
 
     @Test
     public void findIdReturnsEmptyListWhenNicknameDoesNotExist() {
-        when(userRepository.findAllByNickname("없음")).thenReturn(List.of());
+        when(userRepository.findAllByNickname("missing")).thenReturn(List.of());
 
-        FindIdResponse response = authRecoveryService.findId(new FindIdRequest("없음"));
+        FindIdResponse response = authRecoveryService.findId(new FindIdRequest("missing"));
 
         assertThat(response.maskedEmails()).isEmpty();
     }
 
     @Test
-    public void requestPasswordResetCreatesHashedTokenAndDevUrlForExistingEmail() {
-        User user = user(1L, "beauty@example.com", "상은");
-        when(userRepository.findByEmail("beauty@example.com")).thenReturn(Optional.of(user));
-        when(environment.getActiveProfiles()).thenReturn(new String[] {"local"});
+    public void requestPasswordResetDelegatesToCodeFlowWithoutReturningDevUrl() {
+        when(emailVerificationService.sendPasswordResetCode(any(EmailVerificationSendRequest.class)))
+            .thenReturn(new EmailVerificationResponse(false, "requested"));
 
         PasswordResetResponse response = authRecoveryService.requestPasswordReset(
-            new PasswordResetRequest(" Beauty@Example.com ")
+            new PasswordResetRequest("beauty@example.com")
+        );
+
+        verify(emailVerificationService).sendPasswordResetCode(new EmailVerificationSendRequest("beauty@example.com"));
+        verify(passwordResetTokenRepository, never()).save(any(PasswordResetToken.class));
+        assertThat(response.message()).contains("인증번호");
+    }
+
+    @Test
+    public void sendPasswordResetCodePreservesDedicatedEmailError() {
+        EmailVerificationException exception = new EmailVerificationException(
+            "PASSWORD_RESET_EMAIL_INVALID",
+            "입력한 이메일을 확인해주세요."
+        );
+        when(emailVerificationService.sendPasswordResetCode(any(EmailVerificationSendRequest.class)))
+            .thenThrow(exception);
+
+        assertThatThrownBy(() -> authRecoveryService.sendPasswordResetCode(
+            new EmailVerificationSendRequest("missing@example.com")
+        ))
+            .isSameAs(exception)
+            .isInstanceOf(EmailVerificationException.class)
+            .hasMessage("입력한 이메일을 확인해주세요.");
+    }
+
+    @Test
+    public void verifyPasswordResetCodeCreatesAHashedOneTimeToken() {
+        User user = user(1L, "beauty@example.com", "nickname");
+        EmailVerificationCode code = new EmailVerificationCode(
+            "beauty@example.com",
+            "code-hash",
+            EmailVerificationPurpose.PASSWORD_RESET,
+            LocalDateTime.of(2026, 7, 3, 9, 5)
+        );
+        when(emailVerificationService.verifyPasswordResetCode(any(EmailVerificationVerifyRequest.class))).thenReturn(code);
+        when(userRepository.findByEmail("beauty@example.com")).thenReturn(Optional.of(user));
+        when(passwordResetTokenRepository.findAllByUserIdAndUsedFalse(1L)).thenReturn(List.of());
+
+        PasswordResetCodeVerificationResponse response = authRecoveryService.verifyPasswordResetCode(
+            new EmailVerificationVerifyRequest("beauty@example.com", "123456")
         );
 
         ArgumentCaptor<PasswordResetToken> captor = ArgumentCaptor.forClass(PasswordResetToken.class);
         verify(passwordResetTokenRepository).save(captor.capture());
-        PasswordResetToken token = captor.getValue();
-        assertThat(token.getTokenHash()).hasSize(64);
-        assertThat(token.getTokenHash()).doesNotContain("reset-password");
-        assertThat(token.getExpiresAt()).isEqualTo(LocalDateTime.of(2026, 7, 3, 9, 30));
-        assertThat(response.devResetUrl()).startsWith("http://localhost:5173/reset-password?token=");
+        assertThat(response.verified()).isTrue();
+        assertThat(response.resetToken()).isNotBlank();
+        assertThat(captor.getValue().getTokenHash()).isEqualTo(TokenHashUtil.sha256(response.resetToken()));
+        assertThat(captor.getValue().getExpiresAt()).isEqualTo(LocalDateTime.of(2026, 7, 3, 9, 30));
     }
 
     @Test
-    public void requestPasswordResetDoesNotCreateTokenForMissingEmail() {
-        when(userRepository.findByEmail("missing@example.com")).thenReturn(Optional.empty());
-
-        PasswordResetResponse response = authRecoveryService.requestPasswordReset(
-            new PasswordResetRequest("missing@example.com")
-        );
-
-        verify(passwordResetTokenRepository, never()).save(any(PasswordResetToken.class));
-        assertThat(response.devResetUrl()).isNull();
-    }
-
-    @Test
-    public void confirmPasswordResetUpdatesPasswordAndMarksTokenUsed() {
+    public void confirmPasswordResetUpdatesPasswordAndConsumesTokenAndVerification() {
         String rawToken = "raw-token";
-        User user = user(1L, "beauty@example.com", "상은");
+        User user = user(1L, "beauty@example.com", "nickname");
         PasswordResetToken resetToken = new PasswordResetToken(
             user,
             TokenHashUtil.sha256(rawToken),
@@ -103,15 +133,17 @@ public class AuthRecoveryServiceTest {
         );
         when(passwordResetTokenRepository.findByTokenHash(TokenHashUtil.sha256(rawToken)))
             .thenReturn(Optional.of(resetToken));
+        when(passwordEncoder.matches("newPassword123!", user.getPassword())).thenReturn(false);
         when(passwordEncoder.encode("newPassword123!")).thenReturn("encoded-password");
 
         PasswordResetResponse response = authRecoveryService.confirmPasswordReset(
             new PasswordResetConfirmRequest(rawToken, "newPassword123!", "newPassword123!")
         );
 
-        assertThat(response.message()).isEqualTo("비밀번호가 변경되었습니다.");
+        assertThat(response.message()).contains("비밀번호가 변경");
         assertThat(user.getPassword()).isEqualTo("encoded-password");
         assertThat(resetToken.isUsed()).isTrue();
+        verify(emailVerificationService).markLatestPasswordResetVerificationUsed("beauty@example.com");
     }
 
     @Test
@@ -120,14 +152,14 @@ public class AuthRecoveryServiceTest {
             new PasswordResetConfirmRequest("token", "newPassword123!", "different123!")
         ))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageContaining("confirmation");
+            .hasMessageContaining("일치");
     }
 
     @Test
     public void confirmPasswordResetRejectsExpiredToken() {
         String rawToken = "raw-token";
         PasswordResetToken resetToken = new PasswordResetToken(
-            user(1L, "beauty@example.com", "상은"),
+            user(1L, "beauty@example.com", "nickname"),
             TokenHashUtil.sha256(rawToken),
             LocalDateTime.of(2026, 7, 3, 8, 59)
         );
@@ -138,7 +170,47 @@ public class AuthRecoveryServiceTest {
             new PasswordResetConfirmRequest(rawToken, "newPassword123!", "newPassword123!")
         ))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageContaining("expired");
+            .hasMessageContaining("만료");
+    }
+
+    @Test
+    public void confirmPasswordResetRejectsCurrentPasswordReuse() {
+        String rawToken = "raw-token";
+        User user = user(1L, "beauty@example.com", "nickname");
+        PasswordResetToken resetToken = new PasswordResetToken(
+            user,
+            TokenHashUtil.sha256(rawToken),
+            LocalDateTime.of(2026, 7, 3, 9, 30)
+        );
+        when(passwordResetTokenRepository.findByTokenHash(TokenHashUtil.sha256(rawToken)))
+            .thenReturn(Optional.of(resetToken));
+        when(passwordEncoder.matches("newPassword123!", user.getPassword())).thenReturn(true);
+
+        assertThatThrownBy(() -> authRecoveryService.confirmPasswordReset(
+            new PasswordResetConfirmRequest(rawToken, "newPassword123!", "newPassword123!")
+        ))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("이전과 다른");
+    }
+
+    @Test
+    public void verifyPasswordResetCodeRejectsKakaoOnlyAccount() {
+        EmailVerificationCode code = new EmailVerificationCode(
+            "kakao@example.com",
+            "code-hash",
+            EmailVerificationPurpose.PASSWORD_RESET,
+            LocalDateTime.of(2026, 7, 3, 9, 5)
+        );
+        User kakaoUser = new User("kakao@example.com", "generated", "kakao", LoginType.KAKAO);
+        when(emailVerificationService.verifyPasswordResetCode(any(EmailVerificationVerifyRequest.class))).thenReturn(code);
+        when(userRepository.findByEmail("kakao@example.com")).thenReturn(Optional.of(kakaoUser));
+
+        assertThatThrownBy(() -> authRecoveryService.verifyPasswordResetCode(
+            new EmailVerificationVerifyRequest("kakao@example.com", "123456")
+        ))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("인증번호");
+        verify(passwordResetTokenRepository, never()).save(any(PasswordResetToken.class));
     }
 
     private User user(Long id, String email, String nickname) {

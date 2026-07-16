@@ -7,15 +7,24 @@ public record UserResponse(
     String email,
     String nickname,
     LoginType loginType,
+    boolean termsAgreed,
+    boolean privacyAgreed,
+    boolean marketingAgreed,
+    boolean termsRequired,
     LocalDateTime createdAt
 ) {
 
     public static UserResponse from(User user) {
+        boolean termsRequired = !user.isTermsAgreed() || !user.isPrivacyAgreed();
         return new UserResponse(
             user.getId(),
             user.getEmail(),
             user.getNickname(),
             user.getLoginType(),
+            user.isTermsAgreed(),
+            user.isPrivacyAgreed(),
+            user.isMarketingAgreed(),
+            termsRequired,
             user.getCreatedAt()
         );
     }

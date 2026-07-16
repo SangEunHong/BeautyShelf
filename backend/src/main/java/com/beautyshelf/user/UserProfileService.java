@@ -4,8 +4,10 @@ import com.beautyshelf.chatbot.KakaoChatbotUserRepository;
 import com.beautyshelf.social.SocialAccountRepository;
 import com.beautyshelf.social.SocialProvider;
 import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
 @Service
 public class UserProfileService {
@@ -14,17 +16,20 @@ public class UserProfileService {
     private final UserNotificationSettingRepository notificationSettingRepository;
     private final SocialAccountRepository socialAccountRepository;
     private final KakaoChatbotUserRepository kakaoChatbotUserRepository;
+    private final PasswordEncoder passwordEncoder;
 
     public UserProfileService(
         UserRepository userRepository,
         UserNotificationSettingRepository notificationSettingRepository,
         SocialAccountRepository socialAccountRepository,
-        KakaoChatbotUserRepository kakaoChatbotUserRepository
+        KakaoChatbotUserRepository kakaoChatbotUserRepository,
+        PasswordEncoder passwordEncoder
     ) {
         this.userRepository = userRepository;
         this.notificationSettingRepository = notificationSettingRepository;
         this.socialAccountRepository = socialAccountRepository;
         this.kakaoChatbotUserRepository = kakaoChatbotUserRepository;
+        this.passwordEncoder = passwordEncoder;
     }
 
     @Transactional
@@ -54,6 +59,32 @@ public class UserProfileService {
         );
     }
 
+    @Transactional(readOnly = true)
+    public VerifyCurrentPasswordResponse verifyCurrentPassword(
+        Long userId,
+        VerifyCurrentPasswordRequest request
+    ) {
+        User user = getLocalPasswordUser(userId);
+        verifyCurrentPassword(user, request.currentPassword());
+        return new VerifyCurrentPasswordResponse(true);
+    }
+
+    @Transactional
+    public void updatePassword(Long userId, UpdatePasswordRequest request) {
+        User user = getLocalPasswordUser(userId);
+        verifyCurrentPassword(user, request.currentPassword());
+
+        if (!request.newPassword().equals(request.newPasswordConfirm())) {
+            throw new IllegalArgumentException("New password and confirmation do not match.");
+        }
+        validateNewPassword(request.newPassword());
+        if (passwordEncoder.matches(request.newPassword(), user.getPassword())) {
+            throw new IllegalArgumentException("New password must be different from the current password.");
+        }
+
+        user.updatePassword(passwordEncoder.encode(request.newPassword()));
+    }
+
     @Transactional
     public NotificationSettingResponse getNotificationSetting(Long userId) {
         return NotificationSettingResponse.from(getOrCreateNotificationSetting(getUser(userId)));
@@ -68,6 +99,7 @@ public class UserProfileService {
         setting.update(
             request.expiryAlertEnabled(),
             request.expiryAlertDays(),
+            request.alertTime(),
             request.expiredAlertEnabled(),
             request.chatbotAlertEnabled()
         );
@@ -77,6 +109,26 @@ public class UserProfileService {
     private User getUser(Long userId) {
         return userRepository.findById(userId)
             .orElseThrow(() -> new BadCredentialsException("Authenticated user was not found."));
+    }
+
+    private User getLocalPasswordUser(Long userId) {
+        User user = getUser(userId);
+        if (user.getLoginType() != LoginType.LOCAL || !StringUtils.hasText(user.getPassword())) {
+            throw new IllegalArgumentException("Kakao accounts do not use a separate password.");
+        }
+        return user;
+    }
+
+    private void verifyCurrentPassword(User user, String currentPassword) {
+        if (!passwordEncoder.matches(currentPassword, user.getPassword())) {
+            throw new BadCredentialsException("Invalid current password.");
+        }
+    }
+
+    private void validateNewPassword(String newPassword) {
+        if (newPassword.length() < 8 || newPassword.length() > 100 || !newPassword.matches(".*[^A-Za-z0-9].*")) {
+            throw new IllegalArgumentException("Password must be at least 8 characters and include a special character.");
+        }
     }
 
     private void validateNickname(String nickname) {

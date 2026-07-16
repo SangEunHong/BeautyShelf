@@ -1,7 +1,61 @@
 import { FormEvent, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { getKakaoLoginUrl, signup } from '../api/authApi';
+import { getKakaoLoginUrl, sendSignupEmailVerification, signup, verifySignupEmailVerification } from '../api/authApi';
 import { AuthLayout } from '../components/auth/AuthLayout';
+import { PasswordVisibilityIcon } from '../components/auth/PasswordVisibilityIcon';
+
+type SignupFormErrors = Partial<
+  Record<'nickname' | 'email' | 'emailVerification' | 'verificationCode' | 'password' | 'passwordConfirm' | 'agreements', string>
+>;
+
+function isValidPassword(password: string) {
+  return password.length >= 8 && /[^A-Za-z0-9]/.test(password);
+}
+
+function validateSignupForm(
+  email: string,
+  nickname: string,
+  password: string,
+  passwordConfirm: string,
+  termsAgreed: boolean,
+  privacyAgreed: boolean,
+  emailVerified: boolean,
+) {
+  const errors: SignupFormErrors = {};
+  const trimmedEmail = email.trim();
+
+  if (!nickname.trim()) {
+    errors.nickname = '닉네임을 입력해주세요.';
+  }
+
+  if (!trimmedEmail) {
+    errors.email = '이메일을 입력해주세요.';
+  } else if (!trimmedEmail.includes('@')) {
+    errors.email = '이메일 주소에 @를 넣어주세요.';
+  }
+
+  if (trimmedEmail && trimmedEmail.includes('@') && !emailVerified) {
+    errors.emailVerification = '이메일 인증을 완료해주세요.';
+  }
+
+  if (!password) {
+    errors.password = '비밀번호를 입력해주세요.';
+  } else if (!isValidPassword(password)) {
+    errors.password = '비밀번호는 8자 이상, 특수문자를 포함해야 합니다.';
+  }
+
+  if (!passwordConfirm) {
+    errors.passwordConfirm = '비밀번호 확인을 입력해주세요.';
+  } else if (password !== passwordConfirm) {
+    errors.passwordConfirm = '비밀번호가 일치하지 않습니다.';
+  }
+
+  if (!termsAgreed || !privacyAgreed) {
+    errors.agreements = '필수 약관에 동의해주세요.';
+  }
+
+  return errors;
+}
 
 export function SignupPage() {
   const navigate = useNavigate();
@@ -11,22 +65,144 @@ export function SignupPage() {
   const [passwordConfirm, setPasswordConfirm] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [showPasswordConfirm, setShowPasswordConfirm] = useState(false);
+  const [termsAgreed, setTermsAgreed] = useState(false);
+  const [privacyAgreed, setPrivacyAgreed] = useState(false);
+  const [marketingAgreed, setMarketingAgreed] = useState(false);
+  const [openAgreement, setOpenAgreement] = useState<'terms' | 'privacy' | 'marketing' | null>(null);
+  const [verificationCode, setVerificationCode] = useState('');
+  const [verificationEmail, setVerificationEmail] = useState('');
+  const [emailVerified, setEmailVerified] = useState(false);
+  const [verificationMessage, setVerificationMessage] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
+  const [fieldErrors, setFieldErrors] = useState<SignupFormErrors>({});
   const [submitting, setSubmitting] = useState(false);
+  const [sendingVerification, setSendingVerification] = useState(false);
+  const [verifyingCode, setVerifyingCode] = useState(false);
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setSubmitting(true);
+  const allAgreed = termsAgreed && privacyAgreed && marketingAgreed;
+
+  function handleAllAgreedChange(checked: boolean) {
+    setTermsAgreed(checked);
+    setPrivacyAgreed(checked);
+    setMarketingAgreed(checked);
+    setFieldErrors((current) => ({ ...current, agreements: undefined }));
+  }
+
+  function handleEmailChange(value: string) {
+    setEmail(value);
+    const normalizedValue = value.trim().toLowerCase();
+    if (emailVerified && normalizedValue !== verificationEmail) {
+      setEmailVerified(false);
+      setVerificationCode('');
+      setVerificationMessage('');
+    }
+    setFieldErrors((current) => ({ ...current, email: undefined, emailVerification: undefined }));
+  }
+
+  async function handleSendVerification() {
     setErrorMessage('');
+    setVerificationMessage('');
+    const trimmedEmail = email.trim();
 
-    if (password !== passwordConfirm) {
-      setErrorMessage('비밀번호 확인이 일치하지 않습니다.');
-      setSubmitting(false);
+    if (!trimmedEmail) {
+      setFieldErrors((current) => ({ ...current, email: '이메일을 입력해주세요.' }));
+      return;
+    }
+    if (!trimmedEmail.includes('@')) {
+      setFieldErrors((current) => ({ ...current, email: '올바른 이메일 형식으로 입력해주세요.' }));
       return;
     }
 
+    setSendingVerification(true);
+    setEmailVerified(false);
+    setVerificationCode('');
+
     try {
-      await signup({ email, nickname, password });
+      const response = await sendSignupEmailVerification(trimmedEmail);
+      setVerificationEmail(trimmedEmail.toLowerCase());
+      setVerificationMessage(response.message || '인증번호를 보냈어요. 5분 안에 입력해주세요.');
+      setFieldErrors((current) => ({
+        ...current,
+        email: undefined,
+        emailVerification: undefined,
+        verificationCode: undefined,
+      }));
+    } catch (error) {
+      const message = error instanceof Error ? error.message : '';
+      if (message.includes('이미 가입')) {
+        setFieldErrors((current) => ({ ...current, email: '이미 가입된 이메일입니다.' }));
+      } else {
+        setFieldErrors((current) => ({
+          ...current,
+          emailVerification: '인증번호 발송에 실패했습니다. 잠시 후 다시 시도해주세요.',
+        }));
+      }
+    } finally {
+      setSendingVerification(false);
+    }
+  }
+
+  async function handleVerifyCode() {
+    setErrorMessage('');
+    const trimmedEmail = email.trim();
+
+    if (!verificationCode.trim()) {
+      setFieldErrors((current) => ({ ...current, verificationCode: '인증번호를 입력해주세요.' }));
+      return;
+    }
+    if (!verificationEmail || trimmedEmail.toLowerCase() !== verificationEmail) {
+      setFieldErrors((current) => ({ ...current, emailVerification: '이메일 인증을 완료해주세요.' }));
+      return;
+    }
+
+    setVerifyingCode(true);
+
+    try {
+      const response = await verifySignupEmailVerification(trimmedEmail, verificationCode.trim());
+      setEmailVerified(response.verified);
+      setVerificationMessage(response.message || '이메일 인증이 완료되었습니다.');
+      setFieldErrors((current) => ({ ...current, emailVerification: undefined, verificationCode: undefined }));
+    } catch (error) {
+      const message = error instanceof Error ? error.message : '';
+      const nextMessage = message.includes('만료')
+        ? '인증번호가 만료되었습니다.'
+        : '인증번호가 올바르지 않습니다.';
+      setEmailVerified(false);
+      setFieldErrors((current) => ({ ...current, verificationCode: nextMessage }));
+    } finally {
+      setVerifyingCode(false);
+    }
+  }
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setErrorMessage('');
+
+    const nextErrors = validateSignupForm(
+      email,
+      nickname,
+      password,
+      passwordConfirm,
+      termsAgreed,
+      privacyAgreed,
+      emailVerified,
+    );
+    setFieldErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) {
+      return;
+    }
+
+    setSubmitting(true);
+
+    try {
+      await signup({
+        email: email.trim(),
+        nickname: nickname.trim(),
+        password,
+        termsAgreed,
+        privacyAgreed,
+        marketingAgreed,
+      });
       navigate('/login');
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : '회원가입에 실패했습니다.');
@@ -50,9 +226,16 @@ export function SignupPage() {
     <AuthLayout
       eyebrow="Start your shelf"
       title="A cleaner shelf starts here."
-      description="제품 등록부터 개별 ProductUnit 기한 관리, 알림과 카카오톡 조회까지 한 흐름으로 이어집니다."
+      description="제품 등록부터 개별 보유 제품 기한 관리, 알림과 카카오톡 조회까지 한 흐름으로 이어집니다."
     >
-      <form className="auth-form auth-form--modern" onSubmit={handleSubmit}>
+      <form className="auth-form auth-form--modern" noValidate onSubmit={handleSubmit}>
+        <div className="auth-mode-switch" aria-label="로그인 회원가입 전환">
+          <Link to="/login">로그인</Link>
+          <Link className="is-active" to="/signup">
+            회원가입
+          </Link>
+        </div>
+
         <div className="auth-form__header">
           <p className="eyebrow">BeautyShelf</p>
           <h1>회원가입</h1>
@@ -63,22 +246,69 @@ export function SignupPage() {
           닉네임
           <input
             autoComplete="nickname"
-            onChange={(event) => setNickname(event.target.value)}
+            className={fieldErrors.nickname ? 'is-invalid' : undefined}
+            onChange={(event) => {
+              setNickname(event.target.value);
+              setFieldErrors((current) => ({ ...current, nickname: undefined }));
+            }}
             required
             type="text"
             value={nickname}
           />
+          {fieldErrors.nickname && <span className="auth-field-error">{fieldErrors.nickname}</span>}
         </label>
 
         <label>
           이메일
-          <input
-            autoComplete="email"
-            onChange={(event) => setEmail(event.target.value)}
-            required
-            type="email"
-            value={email}
-          />
+          <div className="email-verification__row">
+            <input
+              autoComplete="email"
+              className={fieldErrors.email ? 'is-invalid' : undefined}
+              onChange={(event) => handleEmailChange(event.target.value)}
+              required
+              type="email"
+              value={email}
+            />
+            <button
+              className="email-verification__button"
+              disabled={sendingVerification || submitting}
+              onClick={handleSendVerification}
+              type="button"
+            >
+              {sendingVerification ? '발송 중' : '인증번호 받기'}
+            </button>
+          </div>
+          {fieldErrors.email && <span className="auth-field-error">{fieldErrors.email}</span>}
+          <div className="email-verification__row">
+            <input
+              aria-label="이메일 인증번호"
+              className={fieldErrors.verificationCode ? 'is-invalid' : undefined}
+              inputMode="numeric"
+              maxLength={6}
+              onChange={(event) => {
+                setVerificationCode(event.target.value.replace(/\D/g, '').slice(0, 6));
+                setFieldErrors((current) => ({ ...current, verificationCode: undefined }));
+              }}
+              placeholder="인증번호 6자리"
+              type="text"
+              value={verificationCode}
+            />
+            <button
+              className="email-verification__button email-verification__button--secondary"
+              disabled={verifyingCode || submitting || emailVerified}
+              onClick={handleVerifyCode}
+              type="button"
+            >
+              {emailVerified ? '인증 완료' : verifyingCode ? '확인 중' : '인증 확인'}
+            </button>
+          </div>
+          {fieldErrors.verificationCode && <span className="auth-field-error">{fieldErrors.verificationCode}</span>}
+          {fieldErrors.emailVerification && <span className="auth-field-error">{fieldErrors.emailVerification}</span>}
+          {verificationMessage && (
+            <span className={`email-verification__status${emailVerified ? ' is-success' : ''}`}>
+              {verificationMessage}
+            </span>
+          )}
         </label>
 
         <label>
@@ -86,8 +316,12 @@ export function SignupPage() {
           <span className="password-field">
             <input
               autoComplete="new-password"
+              className={fieldErrors.password ? 'is-invalid' : undefined}
               minLength={8}
-              onChange={(event) => setPassword(event.target.value)}
+              onChange={(event) => {
+                setPassword(event.target.value);
+                setFieldErrors((current) => ({ ...current, password: undefined }));
+              }}
               required
               type={showPassword ? 'text' : 'password'}
               value={password}
@@ -98,9 +332,10 @@ export function SignupPage() {
               onClick={() => setShowPassword((current) => !current)}
               type="button"
             >
-              {showPassword ? '◉' : '◌'}
+              <PasswordVisibilityIcon visible={showPassword} />
             </button>
           </span>
+          {fieldErrors.password && <span className="auth-field-error">{fieldErrors.password}</span>}
         </label>
 
         <label>
@@ -108,8 +343,12 @@ export function SignupPage() {
           <span className="password-field">
             <input
               autoComplete="new-password"
+              className={fieldErrors.passwordConfirm ? 'is-invalid' : undefined}
               minLength={8}
-              onChange={(event) => setPasswordConfirm(event.target.value)}
+              onChange={(event) => {
+                setPasswordConfirm(event.target.value);
+                setFieldErrors((current) => ({ ...current, passwordConfirm: undefined }));
+              }}
               required
               type={showPasswordConfirm ? 'text' : 'password'}
               value={passwordConfirm}
@@ -120,10 +359,95 @@ export function SignupPage() {
               onClick={() => setShowPasswordConfirm((current) => !current)}
               type="button"
             >
-              {showPasswordConfirm ? '◉' : '◌'}
+              <PasswordVisibilityIcon visible={showPasswordConfirm} />
             </button>
           </span>
+          {fieldErrors.passwordConfirm && <span className="auth-field-error">{fieldErrors.passwordConfirm}</span>}
         </label>
+
+        <section className="auth-agreements" aria-label="약관 동의">
+          <label className="auth-agreement auth-agreement--all">
+            <input
+              checked={allAgreed}
+              onChange={(event) => handleAllAgreedChange(event.target.checked)}
+              type="checkbox"
+            />
+            <span>전체 동의</span>
+          </label>
+
+          <div className="auth-agreement-list">
+            <div className="auth-agreement-row">
+              <label className="auth-agreement">
+                <input
+                  checked={termsAgreed}
+                  onChange={(event) => {
+                    setTermsAgreed(event.target.checked);
+                    setFieldErrors((current) => ({ ...current, agreements: undefined }));
+                  }}
+                  type="checkbox"
+                />
+                <span>[필수] 이용약관 동의</span>
+              </label>
+              <button onClick={() => setOpenAgreement(openAgreement === 'terms' ? null : 'terms')} type="button">
+                보기
+              </button>
+            </div>
+            {openAgreement === 'terms' && (
+              <p className="auth-agreement-detail">
+                BeautyShelf 이용을 위해 필요한 기본 약관입니다. 서비스 이용, 계정 관리, 제품 정보 저장과 조회에
+                관한 내용을 포함하며 정식 약관으로 추후 교체될 수 있습니다.
+              </p>
+            )}
+
+            <div className="auth-agreement-row">
+              <label className="auth-agreement">
+                <input
+                  checked={privacyAgreed}
+                  onChange={(event) => {
+                    setPrivacyAgreed(event.target.checked);
+                    setFieldErrors((current) => ({ ...current, agreements: undefined }));
+                  }}
+                  type="checkbox"
+                />
+                <span>[필수] 개인정보 처리방침 동의</span>
+              </label>
+              <button onClick={() => setOpenAgreement(openAgreement === 'privacy' ? null : 'privacy')} type="button">
+                보기
+              </button>
+            </div>
+            {openAgreement === 'privacy' && (
+              <p className="auth-agreement-detail">
+                회원 식별, 로그인, 제품 관리, 알림 제공을 위해 이메일과 닉네임 등 필요한 정보를 처리합니다. 실제
+                개인정보 처리방침 전문은 추후 서비스 정책에 맞게 보완됩니다.
+              </p>
+            )}
+
+            <div className="auth-agreement-row">
+              <label className="auth-agreement">
+                <input
+                  checked={marketingAgreed}
+                  onChange={(event) => setMarketingAgreed(event.target.checked)}
+                  type="checkbox"
+                />
+                <span>[선택] 마케팅 정보 수신 동의</span>
+              </label>
+              <button
+                onClick={() => setOpenAgreement(openAgreement === 'marketing' ? null : 'marketing')}
+                type="button"
+              >
+                보기
+              </button>
+            </div>
+            {openAgreement === 'marketing' && (
+              <p className="auth-agreement-detail">
+                BeautyShelf의 새 기능, 이벤트, 관리 팁 등 선택 안내를 받을 수 있습니다. 동의하지 않아도 서비스
+                이용에는 제한이 없습니다.
+              </p>
+            )}
+          </div>
+
+          {fieldErrors.agreements && <span className="auth-field-error">{fieldErrors.agreements}</span>}
+        </section>
 
         {errorMessage && <p className="status error">{errorMessage}</p>}
 
@@ -135,9 +459,6 @@ export function SignupPage() {
           카카오로 시작하기
         </button>
 
-        <p className="auth-link">
-          이미 계정이 있다면 <Link to="/login">로그인</Link>
-        </p>
       </form>
     </AuthLayout>
   );

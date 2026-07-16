@@ -3,22 +3,14 @@ import { DateStatus, ProductSummary, ProductType } from '../../api/productApi';
 import { Badge } from '../ui/Badge';
 import { ProductImage } from './ProductImage';
 import { ProductMetaGrid } from './ProductMetaGrid';
+import { formatProductDisplayName } from '../../utils/productDisplayName';
+import { formatDDay, formatDeadlineDate, resolveDeadlineBasis } from '../../utils/deadline';
 
 const productTypeLabels: Record<ProductType, string> = {
   NORMAL: '일반',
   SAMPLE: '샘플',
   EYE_PRODUCT: '아이제품',
 };
-
-function formatDday(dDay: number | null) {
-  if (dDay === null) {
-    return '-';
-  }
-  if (dDay === 0) {
-    return 'D-day';
-  }
-  return dDay > 0 ? `D-${dDay}` : `D+${Math.abs(dDay)}`;
-}
 
 function getDdayTone(dDay: number | null) {
   if (dDay === null) {
@@ -58,13 +50,19 @@ type ProductCardProps = {
 };
 
 export function ProductCard({ product }: ProductCardProps) {
-  const productTitle = [product.brand, product.productName, product.shadeName].filter(Boolean).join(' / ');
+  const productTitle = formatProductDisplayName(product);
+  const deadline = resolveDeadlineBasis({
+    usageStatus: product.nearestUsageStatus,
+    expirationDate: product.nearestExpirationDate,
+    openedExpirationDate: product.nearestOpenedExpirationDate,
+  });
 
   return (
     <Link className="product-card-link" to={`/products/${product.id}`}>
       <article className="product-card">
         <div className="product-card__badges">
-          {product.nearestDDay !== null && <Badge tone={getDdayTone(product.nearestDDay)}>{formatDday(product.nearestDDay)}</Badge>}
+          {deadline && <Badge tone={getDdayTone(product.nearestDDay)}>{formatDDay(deadline.targetDate)}</Badge>}
+          {deadline && <Badge tone="lavender">{deadline.label}</Badge>}
           <Badge tone={getDateStatusTone(product.nearestDateStatus)}>{getDateStatusLabel(product.nearestDateStatus)}</Badge>
         </div>
 
@@ -75,7 +73,7 @@ export function ProductCard({ product }: ProductCardProps) {
             <p className="product-card__meta">
               {productTypeLabels[product.productType]} · {product.categoryName}
             </p>
-            <h2>{productTitle}</h2>
+            <h2 className="product-card__title" title={productTitle}>{productTitle}</h2>
           </div>
 
           <div className="badge-row">
@@ -88,10 +86,16 @@ export function ProductCard({ product }: ProductCardProps) {
         </div>
 
         <ProductMetaGrid
-          nearestRecommendedUseByDate={product.nearestRecommendedUseByDate}
+          deadlineDate={deadline?.targetDate ?? null}
+          deadlineLabel={deadline?.label ?? null}
           totalUnitCount={product.totalUnitCount}
           unopenedUnitCount={product.unopenedUnitCount}
         />
+        {deadline?.label === '개봉 후 사용기한' && product.nearestExpirationDate && (
+          <p className="product-card__secondary-deadline">
+            유통기한 {formatDeadlineDate(product.nearestExpirationDate)} · {formatDDay(product.nearestExpirationDate)}
+          </p>
+        )}
       </article>
     </Link>
   );

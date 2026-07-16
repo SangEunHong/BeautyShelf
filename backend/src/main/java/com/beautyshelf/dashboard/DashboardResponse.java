@@ -2,7 +2,6 @@ package com.beautyshelf.dashboard;
 
 import com.beautyshelf.notification.NotificationResponse;
 import com.beautyshelf.product.ProductListResponse;
-import com.beautyshelf.product.ProductUnitResponse;
 import java.util.List;
 
 public record DashboardResponse(
@@ -13,7 +12,7 @@ public record DashboardResponse(
     long expiringUnitCount,
     long expiredUnitCount,
     List<ProductListResponse> recentProducts,
-    List<ProductUnitResponse> firstUseToday,
+    List<DashboardPriorityProductUnitResponse> firstUseToday,
     List<NotificationResponse> recentNotifications
 ) {
 }

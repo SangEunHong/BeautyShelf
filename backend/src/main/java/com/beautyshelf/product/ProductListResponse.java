@@ -28,6 +28,9 @@ public record ProductListResponse(
     LocalDate nearestRecommendedUseByDate,
     Long nearestDDay,
     DateStatus nearestDateStatus,
+    UsageStatus nearestUsageStatus,
+    LocalDate nearestExpirationDate,
+    LocalDate nearestOpenedExpirationDate,
     boolean multipleOwned,
     boolean repurchase,
     LocalDateTime createdAt,
@@ -40,10 +43,12 @@ public record ProductListResponse(
             .stream()
             .filter(unit -> unit.getUsageStatus() == UsageStatus.UNOPENED)
             .count();
-        Optional<ProductExpirationInfo> nearestExpiration = product.getUnits()
+        Optional<ProductUnit> nearestUnit = product.getUnits()
             .stream()
-            .map(ProductExpirationCalculator::calculate)
-            .min(Comparator.comparing(ProductExpirationInfo::recommendedUseByDate));
+            .filter(unit -> unit.getUsageStatus() == UsageStatus.UNOPENED
+                || unit.getUsageStatus() == UsageStatus.IN_USE)
+            .min(Comparator.comparing(unit -> ProductExpirationCalculator.calculate(unit).recommendedUseByDate()));
+        Optional<ProductExpirationInfo> nearestExpiration = nearestUnit.map(ProductExpirationCalculator::calculate);
         boolean multipleOwned = totalUnitCount >= 2;
         boolean repurchase = product.getUnits()
             .stream()
@@ -72,6 +77,9 @@ public record ProductListResponse(
             nearestExpiration.map(ProductExpirationInfo::recommendedUseByDate).orElse(null),
             nearestExpiration.map(ProductExpirationInfo::dDay).orElse(null),
             nearestExpiration.map(ProductExpirationInfo::dateStatus).orElse(null),
+            nearestUnit.map(ProductUnit::getUsageStatus).orElse(null),
+            nearestUnit.map(ProductUnit::getExpirationDate).orElse(null),
+            nearestExpiration.map(ProductExpirationInfo::openedExpirationDate).orElse(null),
             multipleOwned,
             repurchase,
             product.getCreatedAt(),

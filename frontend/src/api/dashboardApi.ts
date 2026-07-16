@@ -1,6 +1,22 @@
 import { NotificationItem } from './notificationApi';
-import { ProductSummary, ProductUnit } from './productApi';
+import { ProductSummary, UsageStatus } from './productApi';
 import { getApi } from './client';
+
+export type DashboardPriorityProductUnit = {
+  productId: number;
+  productUnitId: number;
+  unitNo: number | null;
+  brandName: string | null;
+  productName: string;
+  shadeName: string | null;
+  thumbnailImageUrl: string | null;
+  representativeImageUrl: string | null;
+  recommendedUseByDate: string;
+  expirationDate: string;
+  openedExpirationDate: string | null;
+  dDay: number;
+  usageStatus: UsageStatus;
+};
 
 export type Dashboard = {
   totalProductCount: number;
@@ -10,7 +26,7 @@ export type Dashboard = {
   expiringUnitCount: number;
   expiredUnitCount: number;
   recentProducts: ProductSummary[];
-  firstUseToday: ProductUnit[];
+  firstUseToday: DashboardPriorityProductUnit[];
   recentNotifications: NotificationItem[];
 };
 

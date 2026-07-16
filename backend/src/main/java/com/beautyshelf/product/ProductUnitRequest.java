@@ -5,6 +5,8 @@ import java.time.LocalDate;
 
 public record ProductUnitRequest(
     @NotNull LocalDate expirationDate,
+    UsageStatus usageStatus,
+    LocalDate openedDate,
     String storageLocation,
     String memo
 ) {

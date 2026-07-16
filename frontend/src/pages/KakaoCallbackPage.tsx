@@ -25,7 +25,7 @@ export function KakaoCallbackPage() {
     kakaoCallback(code)
       .then((response) => {
         saveAuth(response.accessToken, response.user);
-        navigate('/', { replace: true });
+        navigate(response.user.termsRequired ? '/terms-consent' : '/dashboard', { replace: true });
       })
       .catch((error) => {
         setErrorMessage(error instanceof Error ? error.message : '카카오 로그인에 실패했습니다.');

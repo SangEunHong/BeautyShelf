@@ -19,6 +19,23 @@ public interface ProductUnitRepository extends JpaRepository<ProductUnit, Long> 
     @EntityGraph(attributePaths = {"product", "product.category"})
     List<ProductUnit> findByProductUserId(Long userId);
 
+    @EntityGraph(attributePaths = {"product", "product.user", "product.category"})
+    List<ProductUnit> findByProductUserIdAndUsageStatusIn(Long userId, List<UsageStatus> usageStatuses);
+
+    @Query("""
+        select unit
+        from ProductUnit unit
+        join fetch unit.product product
+        join fetch product.category
+        where product.user.id = :userId
+        and unit.usageStatus = :usageStatus
+        order by unit.updatedAt desc
+        """)
+    List<ProductUnit> findByUserIdAndUsageStatusOrderByUpdatedAtDesc(
+        @Param("userId") Long userId,
+        @Param("usageStatus") UsageStatus usageStatus
+    );
+
     List<ProductUnit> findByProductIdAndProductUserIdOrderByIdAsc(Long productId, Long userId);
 
     @Modifying

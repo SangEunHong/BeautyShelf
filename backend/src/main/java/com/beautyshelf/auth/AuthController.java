@@ -1,6 +1,10 @@
 package com.beautyshelf.auth;
 
 import com.beautyshelf.common.api.ApiResponse;
+import com.beautyshelf.auth.email.EmailVerificationResponse;
+import com.beautyshelf.auth.email.EmailVerificationSendRequest;
+import com.beautyshelf.auth.email.EmailVerificationService;
+import com.beautyshelf.auth.email.EmailVerificationVerifyRequest;
 import com.beautyshelf.security.AuthenticatedUser;
 import com.beautyshelf.user.UserResponse;
 import jakarta.validation.Valid;
@@ -16,9 +20,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class AuthController {
 
     private final AuthService authService;
+    private final EmailVerificationService emailVerificationService;
 
-    public AuthController(AuthService authService) {
+    public AuthController(AuthService authService, EmailVerificationService emailVerificationService) {
         this.authService = authService;
+        this.emailVerificationService = emailVerificationService;
     }
 
     @PostMapping("/signup")
@@ -31,8 +37,30 @@ public class AuthController {
         return ApiResponse.ok(authService.login(request));
     }
 
+    @PostMapping("/email-verification/send")
+    public ApiResponse<EmailVerificationResponse> sendEmailVerification(
+        @Valid @RequestBody EmailVerificationSendRequest request
+    ) {
+        return ApiResponse.ok(emailVerificationService.sendSignupCode(request));
+    }
+
+    @PostMapping("/email-verification/verify")
+    public ApiResponse<EmailVerificationResponse> verifyEmailVerification(
+        @Valid @RequestBody EmailVerificationVerifyRequest request
+    ) {
+        return ApiResponse.ok(emailVerificationService.verifySignupCode(request));
+    }
+
     @GetMapping("/me")
     public ApiResponse<UserResponse> me(@AuthenticationPrincipal AuthenticatedUser principal) {
         return ApiResponse.ok(authService.getCurrentUser(principal.userId()));
+    }
+
+    @PostMapping("/me/terms-agreement")
+    public ApiResponse<UserResponse> agreeTerms(
+        @AuthenticationPrincipal AuthenticatedUser principal,
+        @Valid @RequestBody TermsAgreementRequest request
+    ) {
+        return ApiResponse.ok(authService.agreeTerms(principal.userId(), request));
     }
 }

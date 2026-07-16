@@ -8,10 +8,10 @@ import com.beautyshelf.product.ProductListResponse;
 import com.beautyshelf.product.ProductRepository;
 import com.beautyshelf.product.ProductType;
 import com.beautyshelf.product.ProductUnit;
-import com.beautyshelf.product.ProductUnitResponse;
 import com.beautyshelf.product.UsageStatus;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -48,7 +48,7 @@ public class DashboardService {
             activeUnits.stream()
                 .sorted(Comparator.comparing(unit -> ProductExpirationCalculator.calculate(unit).recommendedUseByDate()))
                 .limit(5)
-                .map(ProductUnitResponse::from)
+                .map(unit -> DashboardPriorityProductUnitResponse.from(unit, resolveUnitNo(unit)))
                 .toList(),
             notificationService.getRecentNotifications(userId)
         );
@@ -74,5 +74,17 @@ public class DashboardService {
             .map(ProductExpirationCalculator::calculate)
             .filter(expiration -> expiration.dateStatus() == dateStatus)
             .count();
+    }
+
+    private int resolveUnitNo(ProductUnit targetUnit) {
+        List<ProductUnit> units = targetUnit.getProduct().getUnits();
+
+        for (int index = 0; index < units.size(); index++) {
+            if (Objects.equals(units.get(index).getId(), targetUnit.getId())) {
+                return index + 1;
+            }
+        }
+
+        return 0;
     }
 }

@@ -115,7 +115,7 @@ export function ChatbotPage() {
 
         <article className="chatbot-guide-panel">
           <div>
-            <Badge tone="lavender">Kakao Skill Webhook</Badge>
+            <Badge tone="lavender">카카오톡 챗봇 연동 정보</Badge>
             <h2>카카오톡에서 바로 조회</h2>
             <p>
               연결 완료 후에는 카카오톡 챗봇에서 임박 제품, 만료 제품, 사용중 제품, 오늘 먼저 쓸 제품을 조회할 수 있습니다.

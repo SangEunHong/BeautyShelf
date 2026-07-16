@@ -4,6 +4,7 @@ import com.beautyshelf.category.Category;
 import com.beautyshelf.category.CategoryRepository;
 import com.beautyshelf.user.User;
 import com.beautyshelf.user.UserRepository;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.time.LocalDate;
@@ -59,6 +60,8 @@ public class ProductService {
         for (ProductUnitRequest unitRequest : request.units()) {
             product.addUnit(new ProductUnit(
                 unitRequest.expirationDate(),
+                unitRequest.usageStatus(),
+                unitRequest.openedDate(),
                 firstNonBlank(unitRequest.storageLocation(), request.defaultStorageLocation()),
                 blankToNull(unitRequest.memo())
             ));
@@ -125,6 +128,8 @@ public class ProductService {
         Product product = getOwnedProduct(userId, productId);
         ProductUnit unit = new ProductUnit(
             request.expirationDate(),
+            request.usageStatus(),
+            request.openedDate(),
             firstNonBlank(request.storageLocation(), product.getDefaultStorageLocation()),
             blankToNull(request.memo())
         );
@@ -132,6 +137,29 @@ public class ProductService {
         ProductUnit savedUnit = productUnitRepository.saveAndFlush(unit);
 
         return ProductUnitResponse.from(savedUnit);
+    }
+
+    @Transactional
+    public List<ProductUnitResponse> addProductUnits(Long userId, Long productId, ProductUnitBulkCreateRequest request) {
+        Product product = getOwnedProduct(userId, productId);
+        List<ProductUnit> units = new ArrayList<>();
+
+        for (int index = 0; index < request.quantity(); index++) {
+            ProductUnit unit = new ProductUnit(
+                request.expirationDate(),
+                request.usageStatus(),
+                request.openedDate(),
+                firstNonBlank(request.storageLocation(), product.getDefaultStorageLocation()),
+                blankToNull(request.memo())
+            );
+            unit.assignProduct(product);
+            units.add(unit);
+        }
+
+        return productUnitRepository.saveAll(units)
+            .stream()
+            .map(ProductUnitResponse::from)
+            .toList();
     }
 
     @Transactional(readOnly = true)
