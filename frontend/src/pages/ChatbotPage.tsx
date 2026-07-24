@@ -1,60 +1,278 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   disconnectKakaoChatbot,
   getKakaoChatbotChannelUrl,
   issueKakaoChatbotConnectionCode,
 } from '../api/chatbotApi';
+import { getUserProfile, type UserProfile } from '../api/userApi';
 import { Badge } from '../components/ui/Badge';
+import { Button } from '../components/ui/Button';
 import { PageTitle } from '../components/ui/PageTitle';
 import { StatusMessage } from '../components/ui/StatusMessage';
 
+type ConnectionState = 'DISCONNECTED' | 'PENDING' | 'CONNECTED' | 'EXPIRED';
+type CommandCategoryId = 'today' | 'expiry' | 'status' | 'products';
+type PendingConnectionCode = { code: string; expiresAt: string };
+
+const commandCategories: Array<{
+  id: CommandCategoryId;
+  label: string;
+  description: string;
+  commands: string[];
+}> = [
+  {
+    id: 'today',
+    label: '오늘의 추천',
+    description: '오늘 먼저 사용하면 좋은 제품을 확인합니다.',
+    commands: ['오늘 뭐부터 써야 해?'],
+  },
+  {
+    id: 'expiry',
+    label: '기한 관리',
+    description: '임박했거나 이미 만료된 제품을 확인합니다.',
+    commands: ['임박 제품 알려줘', '만료 제품 보여줘'],
+  },
+  {
+    id: 'status',
+    label: '제품 상태',
+    description: '현재 사용 중인 제품을 확인합니다.',
+    commands: ['사용중인 제품 보여줘'],
+  },
+  {
+    id: 'products',
+    label: '내 제품',
+    description: '보유 제품, 챗봇 간편 등록과 계정 연결 정보를 관리합니다.',
+    commands: [
+      '내 제품 목록',
+      '제품 등록',
+      '간편 등록 방법',
+      '간편등록 브랜드 / 제품명 / 유통기한 / 수량 / 미개봉',
+      '간편등록 브랜드 / 제품명 / 유통기한 / 수량 / 사용중 / 개봉일',
+      '연결 상태',
+      '연결 해제',
+    ],
+  },
+];
+
+function getExpiryTimestamp(expiresAt: string) {
+  const timestamp = new Date(expiresAt).getTime();
+  return Number.isNaN(timestamp) ? null : timestamp;
+}
+
+function formatRemainingTime(expiresAt: string, currentTime: number) {
+  const timestamp = getExpiryTimestamp(expiresAt);
+  if (timestamp === null) return '';
+
+  const remainingSeconds = Math.max(0, Math.ceil((timestamp - currentTime) / 1000));
+  const minutes = Math.floor(remainingSeconds / 60);
+  const seconds = remainingSeconds % 60;
+  return `${minutes}:${String(seconds).padStart(2, '0')}`;
+}
+
+function getStateMeta(state: ConnectionState) {
+  switch (state) {
+    case 'PENDING':
+      return { label: '연결 대기 중', tone: 'warning' as const };
+    case 'CONNECTED':
+      return { label: '연결 완료', tone: 'success' as const };
+    case 'EXPIRED':
+      return { label: '코드 만료', tone: 'danger' as const };
+    default:
+      return { label: '연결되지 않음', tone: 'neutral' as const };
+  }
+}
+
+function fallbackCopy(value: string) {
+  const textarea = document.createElement('textarea');
+  textarea.value = value;
+  textarea.setAttribute('readonly', '');
+  textarea.style.left = '-9999px';
+  textarea.style.position = 'fixed';
+  document.body.appendChild(textarea);
+  textarea.select();
+  const copied = document.execCommand('copy');
+  document.body.removeChild(textarea);
+  if (!copied) throw new Error('COPY_FAILED');
+}
+
+function pendingCodeStorageKey(userId: number) {
+  return `beautyshelf.chatbot.pending-code.${userId}`;
+}
+
+function readPendingCode(userId: number): PendingConnectionCode | null {
+  try {
+    const value = sessionStorage.getItem(pendingCodeStorageKey(userId));
+    if (!value) return null;
+    const parsed = JSON.parse(value) as PendingConnectionCode;
+    return parsed.code && parsed.expiresAt ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function savePendingCode(userId: number, pendingCode: PendingConnectionCode) {
+  sessionStorage.setItem(pendingCodeStorageKey(userId), JSON.stringify(pendingCode));
+}
+
+function clearPendingCode(userId?: number) {
+  if (userId !== undefined) sessionStorage.removeItem(pendingCodeStorageKey(userId));
+}
+
 export function ChatbotPage() {
+  const [profile, setProfile] = useState<UserProfile | null>(null);
   const [connectionCode, setConnectionCode] = useState('');
   const [expiresAt, setExpiresAt] = useState('');
   const [channelUrl, setChannelUrl] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState<CommandCategoryId>('today');
   const [message, setMessage] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [issuingCode, setIssuingCode] = useState(false);
+  const [checkingConnection, setCheckingConnection] = useState(false);
+  const [disconnectModalOpen, setDisconnectModalOpen] = useState(false);
+  const [disconnecting, setDisconnecting] = useState(false);
+  const [disconnectError, setDisconnectError] = useState('');
+  const [currentTime, setCurrentTime] = useState(Date.now());
+  const disconnectButtonRef = useRef<HTMLButtonElement>(null);
+  const disconnectCancelButtonRef = useRef<HTMLButtonElement>(null);
 
-  useEffect(() => {
-    getKakaoChatbotChannelUrl()
-      .then((response) => setChannelUrl(response.channelUrl))
-      .catch((error) => {
-        setErrorMessage(error instanceof Error ? error.message : '카카오톡 채널 URL을 불러오지 못했습니다.');
-      });
+  const expiryTimestamp = connectionCode && expiresAt ? getExpiryTimestamp(expiresAt) : null;
+  const connectionState: ConnectionState = profile?.chatbotLinked
+    ? 'CONNECTED'
+    : connectionCode
+      ? expiryTimestamp !== null && expiryTimestamp <= currentTime ? 'EXPIRED' : 'PENDING'
+      : 'DISCONNECTED';
+  const stateMeta = getStateMeta(connectionState);
+  const selectedCommands = commandCategories.find((category) => category.id === selectedCategory) ?? commandCategories[0];
+
+  const refreshProfile = useCallback(async (showSuccess = false) => {
+    setCheckingConnection(true);
+    try {
+      const nextProfile = await getUserProfile();
+      setProfile(nextProfile);
+      if (nextProfile.chatbotLinked) {
+        clearPendingCode(nextProfile.userId);
+        setConnectionCode('');
+        setExpiresAt('');
+        if (showSuccess) setMessage('카카오톡 챗봇 연결이 완료되었습니다.');
+      } else if (showSuccess) {
+        setMessage('아직 연결이 완료되지 않았습니다. 카카오톡 채널에서 연결 코드를 입력해 주세요.');
+      }
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : '연결 상태를 확인하지 못했습니다. 잠시 후 다시 시도해 주세요.');
+    } finally {
+      setCheckingConnection(false);
+    }
   }, []);
 
-  async function handleIssueCode() {
+  const closeDisconnectModal = useCallback(() => {
+    if (disconnecting) return;
+    setDisconnectModalOpen(false);
+    setDisconnectError('');
+    window.requestAnimationFrame(() => disconnectButtonRef.current?.focus());
+  }, [disconnecting]);
+
+  useEffect(() => {
+    let active = true;
     setLoading(true);
+
+    Promise.all([getUserProfile(), getKakaoChatbotChannelUrl()])
+      .then(([nextProfile, channel]) => {
+        if (!active) return;
+        setProfile(nextProfile);
+        setChannelUrl(channel.channelUrl);
+        if (nextProfile.chatbotLinked) {
+          clearPendingCode(nextProfile.userId);
+          return;
+        }
+        const pendingCode = readPendingCode(nextProfile.userId);
+        if (pendingCode) {
+          setConnectionCode(pendingCode.code);
+          setExpiresAt(pendingCode.expiresAt);
+          setCurrentTime(Date.now());
+        }
+      })
+      .catch((error) => {
+        if (!active) return;
+        setErrorMessage(error instanceof Error ? error.message : '챗봇 연결 정보를 불러오지 못했습니다.');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (connectionState !== 'PENDING') return undefined;
+
+    const countdownTimer = window.setInterval(() => setCurrentTime(Date.now()), 1000);
+    const pollingTimer = window.setInterval(() => {
+      void refreshProfile();
+    }, 4000);
+
+    return () => {
+      window.clearInterval(countdownTimer);
+      window.clearInterval(pollingTimer);
+    };
+  }, [connectionState, refreshProfile]);
+
+  useEffect(() => {
+    if (!disconnectModalOpen) return undefined;
+
+    const focusFrame = window.requestAnimationFrame(() => disconnectCancelButtonRef.current?.focus());
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !disconnecting) {
+        closeDisconnectModal();
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.cancelAnimationFrame(focusFrame);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [closeDisconnectModal, disconnectModalOpen, disconnecting]);
+
+  async function handleIssueCode() {
+    setIssuingCode(true);
     setMessage('');
     setErrorMessage('');
 
     try {
       const response = await issueKakaoChatbotConnectionCode();
+      setProfile((current) => (current ? { ...current, chatbotLinked: false } : current));
       setConnectionCode(response.code);
       setExpiresAt(response.expiresAt);
-      setMessage('연결 코드가 발급되었습니다. 카카오톡 챗봇에 아래 문장을 입력해 주세요.');
+      if (profile) savePendingCode(profile.userId, response);
+      setCurrentTime(Date.now());
+      setMessage('연결 코드를 발급했습니다. 카카오톡 채널에 입력해 주세요.');
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : '연결 코드 발급에 실패했습니다.');
     } finally {
-      setLoading(false);
+      setIssuingCode(false);
     }
   }
 
-  async function handleDisconnect() {
-    setLoading(true);
+  async function handleCopy(value: string, successMessage: string) {
     setMessage('');
     setErrorMessage('');
-
     try {
-      await disconnectKakaoChatbot();
-      setConnectionCode('');
-      setExpiresAt('');
-      setMessage('카카오톡 챗봇 연결을 해제했습니다.');
-    } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : '챗봇 연결 해제에 실패했습니다.');
-    } finally {
-      setLoading(false);
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(value);
+      } else {
+        fallbackCopy(value);
+      }
+      setMessage(successMessage);
+    } catch {
+      try {
+        fallbackCopy(value);
+        setMessage(successMessage);
+      } catch {
+        setErrorMessage('복사하지 못했습니다. 다시 시도해 주세요.');
+      }
     }
   }
 
@@ -64,71 +282,208 @@ export function ChatbotPage() {
     }
   }
 
+  function openDisconnectModal() {
+    setDisconnectError('');
+    setDisconnectModalOpen(true);
+  }
+
+  async function handleDisconnect() {
+    setDisconnecting(true);
+    setDisconnectError('');
+
+    try {
+      await disconnectKakaoChatbot();
+      setProfile((current) => (current ? { ...current, chatbotLinked: false } : current));
+      clearPendingCode(profile?.userId);
+      setConnectionCode('');
+      setExpiresAt('');
+      setDisconnectModalOpen(false);
+      setMessage('카카오톡 챗봇 연결을 해제했습니다.');
+      window.requestAnimationFrame(() => disconnectButtonRef.current?.focus());
+    } catch (error) {
+      setDisconnectError(error instanceof Error ? error.message : '챗봇 연결 해제에 실패했습니다.');
+    } finally {
+      setDisconnecting(false);
+    }
+  }
+
+  if (loading) {
+    return (
+      <main className="page chatbot-page">
+        <PageTitle
+          description="카카오톡 채널과 BeautyShelf 계정을 연결해 만료 예정 제품과 오늘 먼저 사용할 제품을 빠르게 확인하세요."
+          eyebrow="KAKAOTALK"
+          title="챗봇 연결"
+        />
+        <StatusMessage>챗봇 연결 정보를 불러오는 중입니다.</StatusMessage>
+      </main>
+    );
+  }
+
   return (
-    <main className="page">
+    <main className="page chatbot-page">
       <PageTitle
-        actions={
-          <button disabled={!channelUrl} onClick={handleOpenChannel} type="button">
-            카카오톡 채널 열기
-          </button>
-        }
-        description="웹앱에서 연결 코드를 발급하고 카카오톡 챗봇에 입력하면 BeautyShelf 계정과 챗봇 사용자를 연결합니다."
-        eyebrow="KakaoTalk"
+        description="카카오톡 채널과 BeautyShelf 계정을 연결해 만료 예정 제품과 오늘 먼저 사용할 제품을 빠르게 확인하세요."
+        eyebrow="KAKAOTALK"
         title="챗봇 연결"
       />
 
-      {message && <StatusMessage tone="success">{message}</StatusMessage>}
-      {errorMessage && <StatusMessage tone="error">{errorMessage}</StatusMessage>}
+      {message && <StatusMessage aria-live="polite" tone="success">{message}</StatusMessage>}
+      {errorMessage && <StatusMessage aria-live="polite" role="alert" tone="error">{errorMessage}</StatusMessage>}
 
-      <section className="chatbot-layout">
-        <article className="chatbot-connect-panel">
-          <div className="section-title-row">
+      <section className="chatbot-connection-layout">
+        <article className="chatbot-connection-card">
+          <div className="chatbot-connection-card__heading">
             <div>
+              <p className="ui-eyebrow">CONNECTION</p>
               <h2>연결 상태</h2>
-              <p>연결 코드는 10분 동안만 사용할 수 있습니다.</p>
+              <p>연결 코드는 10분 동안 한 번만 사용할 수 있습니다.</p>
             </div>
-            <Badge tone={connectionCode ? 'warning' : 'neutral'}>{connectionCode ? '코드 발급됨' : '미연결'}</Badge>
+            <Badge tone={stateMeta.tone}>{stateMeta.label}</Badge>
           </div>
 
-          {connectionCode ? (
-            <div className="connection-code-box">
-              <small>카카오톡 챗봇에 아래 문장을 그대로 입력하세요.</small>
-              <strong>연결 {connectionCode}</strong>
-              <span>만료 시간: {expiresAt.replace('T', ' ')}</span>
-            </div>
-          ) : (
-            <div className="chatbot-empty-code">
-              <strong>아직 발급된 연결 코드가 없습니다.</strong>
-              <span>코드를 발급한 뒤 카카오톡 챗봇에 “연결 코드” 형식으로 입력해 주세요.</span>
+          {connectionState === 'DISCONNECTED' && (
+            <div className="chatbot-connection-card__empty">
+              <strong>아직 연결된 카카오톡 계정이 없습니다.</strong>
+              <span>연결 코드를 발급한 뒤 카카오톡 채널에 입력해 주세요.</span>
+              <Button disabled={issuingCode} onClick={() => void handleIssueCode()}>
+                {issuingCode ? '발급 중' : '연결 코드 발급'}
+              </Button>
             </div>
           )}
 
-          <div className="chatbot-actions">
-            <button disabled={loading} onClick={handleIssueCode} type="button">
-              {loading ? '처리 중' : '연결 코드 발급'}
-            </button>
-            <button className="danger" disabled={loading} onClick={handleDisconnect} type="button">
-              연결 해제
-            </button>
-          </div>
+          {connectionState === 'PENDING' && (
+            <div className="chatbot-connection-card__pending">
+              <div className="chatbot-code-box">
+                <span>발급된 연결 코드</span>
+                <strong>{connectionCode}</strong>
+                <div>
+                  <b>남은 시간 {formatRemainingTime(expiresAt, currentTime)}</b>
+                  <button onClick={() => void handleCopy(connectionCode, '연결 코드를 복사했습니다.')} type="button">코드 복사</button>
+                </div>
+              </div>
+              <p className="chatbot-security-notice">연결 코드는 1회만 사용할 수 있습니다. 다른 사람에게 공유하지 마세요.</p>
+              <div className="chatbot-connection-card__actions">
+                <Button disabled={!channelUrl} onClick={handleOpenChannel} variant="kakao">카카오톡 채널 열기</Button>
+                <Button disabled={checkingConnection} onClick={() => void refreshProfile(true)} variant="secondary">
+                  {checkingConnection ? '확인 중' : '연결 완료 확인'}
+                </Button>
+                <Button disabled={issuingCode} onClick={() => void handleIssueCode()} variant="ghost">
+                  {issuingCode ? '발급 중' : '새 코드 발급'}
+                </Button>
+              </div>
+            </div>
+          )}
+
+          {connectionState === 'EXPIRED' && (
+            <div className="chatbot-connection-card__empty">
+              <strong>연결 코드가 만료되었습니다.</strong>
+              <span>기존 코드는 더 이상 사용할 수 없습니다. 새 코드를 발급해 다시 연결해 주세요.</span>
+              <Button disabled={issuingCode} onClick={() => void handleIssueCode()}>
+                {issuingCode ? '발급 중' : '새 코드 발급'}
+              </Button>
+            </div>
+          )}
+
+          {connectionState === 'CONNECTED' && (
+            <div className="chatbot-connection-card__connected">
+              <div>
+                <strong>정상 연결</strong>
+                <span>카카오톡 챗봇이 BeautyShelf 계정에 연결되어 있습니다.</span>
+              </div>
+              <Button onClick={openDisconnectModal} ref={disconnectButtonRef} variant="danger">연결 해제</Button>
+            </div>
+          )}
         </article>
 
-        <article className="chatbot-guide-panel">
-          <div>
-            <Badge tone="lavender">카카오톡 챗봇 연동 정보</Badge>
-            <h2>카카오톡에서 바로 조회</h2>
-            <p>
-              연결 완료 후에는 카카오톡 챗봇에서 임박 제품, 만료 제품, 사용중 제품, 오늘 먼저 쓸 제품을 조회할 수 있습니다.
-            </p>
-          </div>
-          <div className="chatbot-command-list">
-            <span>연결 A7K29P</span>
-            <span>임박 제품 알려줘</span>
-            <span>만료 제품 보여줘</span>
-            <span>오늘 뭐부터 써야 해?</span>
-          </div>
-        </article>
+        {connectionState === 'CONNECTED' ? (
+          <article className="chatbot-command-card">
+            <div className="chatbot-command-card__heading">
+              <p className="ui-eyebrow">COMMANDS</p>
+              <h2>무엇을 확인할까요?</h2>
+              <p>카테고리를 선택하면 카카오톡에서 사용할 수 있는 명령어를 확인할 수 있습니다.</p>
+            </div>
+            <div aria-label="챗봇 명령어 카테고리" className="chatbot-command-tabs" role="tablist">
+              {commandCategories.map((category) => (
+                <button
+                  aria-selected={selectedCategory === category.id}
+                  className={selectedCategory === category.id ? 'is-selected' : ''}
+                  id={`chatbot-command-tab-${category.id}`}
+                  key={category.id}
+                  onClick={() => setSelectedCategory(category.id)}
+                  role="tab"
+                  type="button"
+                >
+                  {category.label}
+                </button>
+              ))}
+            </div>
+            <section
+              aria-labelledby={`chatbot-command-tab-${selectedCommands.id}`}
+              className="chatbot-command-panel"
+              role="tabpanel"
+            >
+              <div>
+                <h3>{selectedCommands.label}</h3>
+                <p>{selectedCommands.description}</p>
+              </div>
+              <div className="chatbot-command-list">
+                {selectedCommands.commands.map((command) => (
+                  <button key={command} onClick={() => void handleCopy(command, '명령어를 복사했습니다.')} type="button">
+                    <span>{command}</span>
+                    <small>복사</small>
+                  </button>
+                ))}
+              </div>
+              <p className="chatbot-command-panel__tip">명령어를 눌러 복사한 뒤 카카오톡 채팅창에 붙여넣어 보세요.</p>
+            </section>
+          </article>
+        ) : (
+          <article className="chatbot-guide-card">
+            <div>
+              <p className="ui-eyebrow">HOW IT WORKS</p>
+              <h2>연결 방법</h2>
+              <p>코드를 발급한 뒤 카카오톡 채널에 <strong>연결 코드값</strong> 형식으로 입력해 주세요.</p>
+            </div>
+            <ol>
+              <li><span>1</span><div><strong>연결 코드 발급</strong><p>BeautyShelf에서 연결 코드를 발급합니다.</p></div></li>
+              <li><span>2</span><div><strong>카카오톡 채널 열기</strong><p>코드가 발급된 상태에서 채널을 엽니다.</p></div></li>
+              <li><span>3</span><div><strong>연결 코드 입력</strong><p>채팅창에 연결 코드와 함께 입력합니다.</p></div></li>
+              <li><span>4</span><div><strong>연결 완료 확인</strong><p>이 페이지에서 연결 완료 상태를 확인합니다.</p></div></li>
+            </ol>
+          </article>
+        )}
       </section>
+
+      {disconnectModalOpen && (
+        <div
+          className="chatbot-disconnect-modal-backdrop"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget && !disconnecting) closeDisconnectModal();
+          }}
+        >
+          <section
+            aria-describedby="chatbot-disconnect-modal-description"
+            aria-labelledby="chatbot-disconnect-modal-title"
+            aria-modal="true"
+            className="chatbot-disconnect-modal"
+            role="dialog"
+          >
+            <div>
+              <p className="ui-eyebrow">KAKAOTALK</p>
+              <h2 id="chatbot-disconnect-modal-title">챗봇 연결을 해제할까요?</h2>
+              <p id="chatbot-disconnect-modal-description">연결을 해제하면 카카오톡에서 BeautyShelf 제품을 조회할 수 없습니다. 언제든 다시 연결할 수 있습니다.</p>
+            </div>
+            {disconnectError && <StatusMessage role="alert" tone="error">{disconnectError}</StatusMessage>}
+            <div className="chatbot-disconnect-modal__actions">
+              <Button disabled={disconnecting} onClick={closeDisconnectModal} ref={disconnectCancelButtonRef} variant="secondary">취소</Button>
+              <Button disabled={disconnecting} onClick={() => void handleDisconnect()} variant="danger">
+                {disconnecting ? '해제 중' : '연결 해제'}
+              </Button>
+            </div>
+          </section>
+        </div>
+      )}
     </main>
   );
 }

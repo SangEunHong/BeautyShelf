@@ -13,7 +13,7 @@ export function PageTitle({ actions, className = '', description, eyebrow, title
     <section className={['ui-page-title', className].filter(Boolean).join(' ')}>
       <div>
         {eyebrow && <p className="ui-eyebrow">{eyebrow}</p>}
-        <h1>{title}</h1>
+        <h1 className="page-heading__title">{title}</h1>
         {description && <p className="ui-page-title__description">{description}</p>}
       </div>
       {actions && <div className="ui-page-title__actions">{actions}</div>}

@@ -19,17 +19,38 @@ export type StatusStatistics = {
   unitCount: number;
 };
 
-export type RepurchaseProduct = {
+export type ProductUsageResult = {
   productId: number;
   brand: string | null;
   productName: string;
-  unitCount: number;
-  registeredDateCount: number;
+  shadeName: string | null;
+  totalRegisteredCount: number;
+  currentHeldCount: number;
+  finishedCount: number;
+  discardedCount: number;
+  usageRate: number | null;
+  isRepurchaseProduct: boolean;
 };
 
-export type RepurchaseStatistics = {
-  repurchaseProductCount: number;
-  products: RepurchaseProduct[];
+export type StatisticsSummary = {
+  finishedUnitCount: number;
+  discardedUnitCount: number;
+  repurchasedProductCount: number;
+};
+
+export type MonthlyUsageResult = {
+  month: string;
+  finishedCount: number;
+  discardedCount: number;
+};
+
+export type CategoryUsageResult = {
+  categoryId: number;
+  categoryName: string;
+  finishedCount: number;
+  discardedCount: number;
+  resultCount: number;
+  usageRate: number | null;
 };
 
 export type StatusChangedProductUnit = {
@@ -63,8 +84,20 @@ export function getDiscardedStatistics() {
   return getApi<StatusStatistics>('/api/statistics/discarded');
 }
 
-export function getRepurchaseStatistics() {
-  return getApi<RepurchaseStatistics>('/api/statistics/repurchases');
+export function getProductUsageResults() {
+  return getApi<ProductUsageResult[]>('/api/statistics/products/usage-results');
+}
+
+export function getStatisticsSummary() {
+  return getApi<StatisticsSummary>('/api/statistics/summary');
+}
+
+export function getMonthlyUsageResults() {
+  return getApi<MonthlyUsageResult[]>('/api/statistics/usage-results/monthly');
+}
+
+export function getCategoryUsageResults() {
+  return getApi<CategoryUsageResult[]>('/api/statistics/usage-results/categories');
 }
 
 export function getFinishedProducts() {

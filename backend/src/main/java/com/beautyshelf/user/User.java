@@ -33,6 +33,23 @@ public class User {
     @Column(name = "login_type", nullable = false, length = 30)
     private LoginType loginType;
 
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 30)
+    private UserRole role = UserRole.USER;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 30)
+    private UserStatus status = UserStatus.ACTIVE;
+
+    @Column(name = "status_changed_at")
+    private LocalDateTime statusChangedAt;
+
+    @Column(name = "status_reason", length = 255)
+    private String statusReason;
+
+    @Column(name = "withdrawn_at")
+    private LocalDateTime withdrawnAt;
+
     @Column(name = "terms_agreed", nullable = false)
     private boolean termsAgreed;
 
@@ -76,16 +93,66 @@ public class User {
         LocalDateTime privacyAgreedAt,
         LocalDateTime marketingAgreedAt
     ) {
+        this(
+            email,
+            password,
+            nickname,
+            loginType,
+            UserRole.USER,
+            UserStatus.ACTIVE,
+            termsAgreed,
+            privacyAgreed,
+            marketingAgreed,
+            termsAgreedAt,
+            privacyAgreedAt,
+            marketingAgreedAt
+        );
+    }
+
+    private User(
+        String email,
+        String password,
+        String nickname,
+        LoginType loginType,
+        UserRole role,
+        UserStatus status,
+        boolean termsAgreed,
+        boolean privacyAgreed,
+        boolean marketingAgreed,
+        LocalDateTime termsAgreedAt,
+        LocalDateTime privacyAgreedAt,
+        LocalDateTime marketingAgreedAt
+    ) {
         this.email = email;
         this.password = password;
         this.nickname = nickname;
         this.loginType = loginType;
+        this.role = role;
+        this.status = status;
         this.termsAgreed = termsAgreed;
         this.privacyAgreed = privacyAgreed;
         this.marketingAgreed = marketingAgreed;
         this.termsAgreedAt = termsAgreedAt;
         this.privacyAgreedAt = privacyAgreedAt;
         this.marketingAgreedAt = marketingAgreedAt;
+    }
+
+    public static User createAdmin(String email, String password, String nickname) {
+        LocalDateTime agreedAt = LocalDateTime.now();
+        return new User(
+            email,
+            password,
+            nickname,
+            LoginType.LOCAL,
+            UserRole.ADMIN,
+            UserStatus.ACTIVE,
+            true,
+            true,
+            false,
+            agreedAt,
+            agreedAt,
+            null
+        );
     }
 
     public Long getId() {
@@ -106,6 +173,26 @@ public class User {
 
     public LoginType getLoginType() {
         return loginType;
+    }
+
+    public UserRole getRole() {
+        return role;
+    }
+
+    public UserStatus getStatus() {
+        return status;
+    }
+
+    public LocalDateTime getStatusChangedAt() {
+        return statusChangedAt;
+    }
+
+    public String getStatusReason() {
+        return statusReason;
+    }
+
+    public LocalDateTime getWithdrawnAt() {
+        return withdrawnAt;
     }
 
     public boolean isTermsAgreed() {
@@ -148,6 +235,41 @@ public class User {
         this.password = password;
     }
 
+    public void suspend(String reason) {
+        if (status != UserStatus.ACTIVE) {
+            throw new IllegalStateException("Only active users can be suspended.");
+        }
+
+        status = UserStatus.SUSPENDED;
+        statusChangedAt = LocalDateTime.now();
+        statusReason = normalizeReason(reason);
+    }
+
+    public void activate() {
+        if (status == UserStatus.WITHDRAWN) {
+            throw new IllegalStateException("Withdrawn users cannot be reactivated.");
+        }
+        if (status != UserStatus.SUSPENDED) {
+            throw new IllegalStateException("Only suspended users can be activated.");
+        }
+
+        status = UserStatus.ACTIVE;
+        statusChangedAt = LocalDateTime.now();
+        statusReason = null;
+    }
+
+    public void withdraw() {
+        if (status == UserStatus.WITHDRAWN) {
+            throw new IllegalStateException("User is already withdrawn.");
+        }
+
+        LocalDateTime now = LocalDateTime.now();
+        status = UserStatus.WITHDRAWN;
+        statusChangedAt = now;
+        withdrawnAt = now;
+        statusReason = null;
+    }
+
     public void updateTermsAgreement(boolean marketingAgreed) {
         LocalDateTime now = LocalDateTime.now();
         termsAgreed = true;
@@ -165,6 +287,12 @@ public class User {
     @PrePersist
     void onCreate() {
         LocalDateTime now = LocalDateTime.now();
+        if (role == null) {
+            role = UserRole.USER;
+        }
+        if (status == null) {
+            status = UserStatus.ACTIVE;
+        }
         createdAt = now;
         updatedAt = now;
     }
@@ -172,5 +300,12 @@ public class User {
     @PreUpdate
     void onUpdate() {
         updatedAt = LocalDateTime.now();
+    }
+
+    private String normalizeReason(String reason) {
+        if (reason == null || reason.isBlank()) {
+            return null;
+        }
+        return reason.trim();
     }
 }

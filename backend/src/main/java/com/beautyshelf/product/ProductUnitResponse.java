@@ -11,9 +11,12 @@ public record ProductUnitResponse(
     LocalDate openedDate,
     LocalDate openedExpirationDate,
     LocalDate recommendedUseByDate,
+    EffectiveDeadlineBasis effectiveDeadlineBasis,
+    UsageDeadlinePolicy usageDeadlinePolicy,
     long dDay,
     DateStatus dateStatus,
     UsageStatus usageStatus,
+    boolean isExplicitRepurchase,
     String storageLocation,
     String memo,
     LocalDateTime createdAt,
@@ -31,13 +34,23 @@ public record ProductUnitResponse(
             unit.getOpenedDate(),
             expirationInfo.openedExpirationDate(),
             expirationInfo.recommendedUseByDate(),
+            expirationInfo.effectiveDeadlineBasis(),
+            unit.getUsageDeadlinePolicy(),
             expirationInfo.dDay(),
             expirationInfo.dateStatus(),
             unit.getUsageStatus(),
+            isExplicitRepurchase(unit),
             unit.getStorageLocation(),
             unit.getMemo(),
             unit.getCreatedAt(),
             unit.getUpdatedAt()
         );
+    }
+
+    private static boolean isExplicitRepurchase(ProductUnit unit) {
+        AcquisitionEvent event = unit.getAcquisitionEvent();
+        return event != null
+            && event.getType() == AcquisitionEventType.ADDITIONAL
+            && event.isCountsAsRepurchase();
     }
 }

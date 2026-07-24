@@ -2,6 +2,8 @@ package com.beautyshelf.user;
 
 import com.beautyshelf.common.api.ApiResponse;
 import com.beautyshelf.security.AuthenticatedUser;
+import com.beautyshelf.withdrawal.WithdrawalRequest;
+import com.beautyshelf.withdrawal.WithdrawalService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -12,6 +14,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.http.ResponseEntity;
 
 @Tag(name = "User Profile", description = "로그인 사용자 마이페이지 API")
 @RestController
@@ -19,9 +22,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class UserProfileController {
 
     private final UserProfileService userProfileService;
+    private final WithdrawalService withdrawalService;
 
-    public UserProfileController(UserProfileService userProfileService) {
+    public UserProfileController(UserProfileService userProfileService, WithdrawalService withdrawalService) {
         this.userProfileService = userProfileService;
+        this.withdrawalService = withdrawalService;
     }
 
     @Operation(summary = "마이페이지 조회", description = "로그인한 사용자의 기본 정보, 알림 설정, 카카오 연결 상태를 조회합니다.")
@@ -58,6 +63,16 @@ public class UserProfileController {
         return ApiResponse.ok(null);
     }
 
+    @Operation(summary = "Withdraw account", description = "Permanently removes the authenticated account and its user-created data.")
+    @PostMapping("/withdrawal")
+    public ResponseEntity<Void> withdraw(
+        @AuthenticationPrincipal AuthenticatedUser principal,
+        @Valid @RequestBody WithdrawalRequest request
+    ) {
+        withdrawalService.withdraw(principal.userId(), request);
+        return ResponseEntity.noContent().build();
+    }
+
     @Operation(summary = "알림 설정 조회", description = "로그인한 사용자의 알림 설정을 조회합니다. 설정이 없으면 기본값으로 생성합니다.")
     @GetMapping("/notification-settings")
     public ApiResponse<NotificationSettingResponse> getNotificationSetting(
@@ -66,7 +81,7 @@ public class UserProfileController {
         return ApiResponse.ok(userProfileService.getNotificationSetting(principal.userId()));
     }
 
-    @Operation(summary = "알림 설정 수정", description = "로그인한 사용자의 알림 설정을 수정합니다. expiryAlertDays는 1~365 사이만 허용합니다.")
+    @Operation(summary = "알림 설정 수정", description = "로그인한 사용자의 고정 기한 알림 설정을 수정합니다.")
     @PatchMapping("/notification-settings")
     public ApiResponse<NotificationSettingResponse> updateNotificationSetting(
         @AuthenticationPrincipal AuthenticatedUser principal,

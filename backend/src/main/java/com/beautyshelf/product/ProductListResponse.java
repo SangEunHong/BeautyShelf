@@ -5,7 +5,6 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Comparator;
 import java.util.Optional;
-import java.util.stream.Collectors;
 
 public record ProductListResponse(
     Long id,
@@ -31,13 +30,19 @@ public record ProductListResponse(
     UsageStatus nearestUsageStatus,
     LocalDate nearestExpirationDate,
     LocalDate nearestOpenedExpirationDate,
+    EffectiveDeadlineBasis nearestEffectiveDeadlineBasis,
     boolean multipleOwned,
-    boolean repurchase,
+    long totalRegisteredCount,
+    long currentHeldCount,
+    long finishedCount,
+    long discardedCount,
+    Double usageRate,
+    boolean isRepurchaseProduct,
     LocalDateTime createdAt,
     LocalDateTime updatedAt
 ) {
 
-    public static ProductListResponse from(Product product) {
+    public static ProductListResponse from(Product product, boolean isRepurchaseProduct) {
         long totalUnitCount = product.getUnits().size();
         long unopenedUnitCount = product.getUnits()
             .stream()
@@ -49,12 +54,14 @@ public record ProductListResponse(
                 || unit.getUsageStatus() == UsageStatus.IN_USE)
             .min(Comparator.comparing(unit -> ProductExpirationCalculator.calculate(unit).recommendedUseByDate()));
         Optional<ProductExpirationInfo> nearestExpiration = nearestUnit.map(ProductExpirationCalculator::calculate);
-        boolean multipleOwned = totalUnitCount >= 2;
-        boolean repurchase = product.getUnits()
-            .stream()
-            .map(ProductUnit::getRegisteredDate)
-            .collect(Collectors.toSet())
-            .size() >= 2;
+        long currentHeldCount = product.getUnits().stream()
+            .filter(unit -> unit.getUsageStatus() == UsageStatus.UNOPENED || unit.getUsageStatus() == UsageStatus.IN_USE)
+            .count();
+        long finishedCount = product.getUnits().stream().filter(unit -> unit.getUsageStatus() == UsageStatus.FINISHED).count();
+        long discardedCount = product.getUnits().stream().filter(unit -> unit.getUsageStatus() == UsageStatus.DISCARDED).count();
+        long resultCount = finishedCount + discardedCount;
+        Double usageRate = resultCount == 0 ? null : (finishedCount * 100.0) / resultCount;
+        boolean multipleOwned = currentHeldCount >= 2;
 
         return new ProductListResponse(
             product.getId(),
@@ -80,8 +87,14 @@ public record ProductListResponse(
             nearestUnit.map(ProductUnit::getUsageStatus).orElse(null),
             nearestUnit.map(ProductUnit::getExpirationDate).orElse(null),
             nearestExpiration.map(ProductExpirationInfo::openedExpirationDate).orElse(null),
+            nearestExpiration.map(ProductExpirationInfo::effectiveDeadlineBasis).orElse(null),
             multipleOwned,
-            repurchase,
+            totalUnitCount,
+            currentHeldCount,
+            finishedCount,
+            discardedCount,
+            usageRate,
+            isRepurchaseProduct,
             product.getCreatedAt(),
             product.getUpdatedAt()
         );

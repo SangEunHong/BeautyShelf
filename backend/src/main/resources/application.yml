@@ -38,6 +38,17 @@ springdoc:
     path: /swagger-ui.html
 
 app:
+  admin:
+    bootstrap:
+      enabled: ${ADMIN_BOOTSTRAP_ENABLED:false}
+      email: ${ADMIN_EMAIL:}
+      password: ${ADMIN_PASSWORD:}
+      nickname: ${ADMIN_NICKNAME:BeautyShelf Admin}
+  account-withdrawal:
+    hmac-secret: ${ACCOUNT_WITHDRAWAL_HMAC_SECRET:}
+  account-rejoin:
+    cooldown-days: ${ACCOUNT_REJOIN_COOLDOWN_DAYS:7}
+    cleanup-cron: ${ACCOUNT_REJOIN_COOLDOWN_CLEANUP_CRON:0 0 3 * * *}
   cors:
     allowed-origins: ${FRONTEND_ORIGIN:http://localhost:5173,http://127.0.0.1:5173}
   jwt:

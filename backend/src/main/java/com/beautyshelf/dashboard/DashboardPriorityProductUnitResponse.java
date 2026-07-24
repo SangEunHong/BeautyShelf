@@ -4,6 +4,7 @@ import com.beautyshelf.product.Product;
 import com.beautyshelf.product.ProductExpirationCalculator;
 import com.beautyshelf.product.ProductExpirationInfo;
 import com.beautyshelf.product.ProductUnit;
+import com.beautyshelf.product.EffectiveDeadlineBasis;
 import com.beautyshelf.product.UsageStatus;
 import java.time.LocalDate;
 
@@ -19,6 +20,7 @@ public record DashboardPriorityProductUnitResponse(
     LocalDate recommendedUseByDate,
     LocalDate expirationDate,
     LocalDate openedExpirationDate,
+    EffectiveDeadlineBasis effectiveDeadlineBasis,
     long dDay,
     UsageStatus usageStatus
 ) {
@@ -40,6 +42,7 @@ public record DashboardPriorityProductUnitResponse(
             expirationInfo.recommendedUseByDate(),
             unit.getExpirationDate(),
             expirationInfo.openedExpirationDate(),
+            expirationInfo.effectiveDeadlineBasis(),
             expirationInfo.dDay(),
             unit.getUsageStatus()
         );

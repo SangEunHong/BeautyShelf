@@ -1,15 +1,19 @@
-import { useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { getSavedUser, isAuthenticated } from '../auth/authStore';
 import { AppFooter } from '../components/layout/AppFooter';
 
 export function LandingPage() {
   const { pathname } = useLocation();
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const navRef = useRef<HTMLElement>(null);
   const signedIn = Boolean(getSavedUser()) && isAuthenticated();
   const accountLink = signedIn ? '/mypage' : '/login';
   const accountLabel = signedIn ? '마이페이지' : '로그인';
 
   useEffect(() => {
+    setMobileMenuOpen(false);
+
     if (pathname === '/service-intro') {
       window.requestAnimationFrame(() => {
         document.getElementById('service-intro')?.scrollIntoView({ block: 'start' });
@@ -20,9 +24,33 @@ export function LandingPage() {
     window.scrollTo({ top: 0 });
   }, [pathname]);
 
+  useEffect(() => {
+    if (!mobileMenuOpen) {
+      return undefined;
+    }
+
+    const closeOnOutsideClick = (event: PointerEvent) => {
+      if (!navRef.current?.contains(event.target as Node)) {
+        setMobileMenuOpen(false);
+      }
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setMobileMenuOpen(false);
+      }
+    };
+
+    document.addEventListener('pointerdown', closeOnOutsideClick);
+    document.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.removeEventListener('pointerdown', closeOnOutsideClick);
+      document.removeEventListener('keydown', closeOnEscape);
+    };
+  }, [mobileMenuOpen]);
+
   return (
-    <main className="landing-page">
-      <nav className="landing-nav" aria-label="BeautyShelf landing navigation">
+    <main className={`landing-page${pathname === '/service-intro' ? ' landing-page--service-intro' : ''}`}>
+      <nav ref={navRef} className="landing-nav" aria-label="BeautyShelf landing navigation">
         <Link className="landing-brand" to="/">
           <span className="landing-window-dots" aria-hidden="true">
             <i />
@@ -32,7 +60,24 @@ export function LandingPage() {
           <strong>BeautyShelf</strong>
         </Link>
 
-        <div className="landing-nav__links">
+        <button
+          type="button"
+          className="public-nav-toggle"
+          aria-label={mobileMenuOpen ? '메뉴 닫기' : '메뉴 열기'}
+          aria-expanded={mobileMenuOpen}
+          aria-controls="landing-mobile-menu"
+          onClick={() => setMobileMenuOpen((open) => !open)}
+        >
+          <span />
+          <span />
+          <span />
+        </button>
+
+        <div
+          id="landing-mobile-menu"
+          className={`landing-nav__links${mobileMenuOpen ? ' is-open' : ''}`}
+          onClick={() => setMobileMenuOpen(false)}
+        >
           <Link to="/service-intro">서비스 소개</Link>
           <Link to="/dashboard">Dashboard</Link>
           <Link to="/products">Products</Link>
@@ -47,14 +92,20 @@ export function LandingPage() {
       <section className="landing-hero" aria-labelledby="landing-title">
         <p className="landing-pill">
           <span>New</span>
-          개봉 후 사용기한까지 챙기는 뷰티 인벤토리
+          <b className="landing-pill__copy">
+            개봉 후 사용기한까지 챙기는
+            <br className="landing-pill__mobile-break" />
+            뷰티 인벤토리
+          </b>
         </p>
         <h1 id="landing-title">
-          Keep your <em>beauty</em>
-          <br />
-          <em>shelf</em>
-          <br />
-          fresh and safe.
+          <span className="landing-hero__line">
+            Keep your <em>beauty</em>
+          </span>
+          <span className="landing-hero__line">
+            <em>shelf</em>
+          </span>
+          <span className="landing-hero__line">fresh and safe.</span>
         </h1>
         <p>
           화장품, 샘플, 렌즈와 인공눈물까지 한 곳에서 관리하세요. BeautyShelf는 D-day, 개봉 후 사용기한,
@@ -107,14 +158,14 @@ export function LandingPage() {
               <i />
               <i />
             </div>
-            <div className="landing-phone__card">
-              <strong>오늘의 우선순위</strong>
-              <span>사용중 제품 중 D-day가 가장 짧은 제품을 먼저 보여줍니다.</span>
-            </div>
-            <div className="landing-phone__card landing-phone__card--owned">
-              <strong>3개 보유</strong>
-              <span>같은 틴트도 유통기한별로 개별 관리</span>
-            </div>
+          </div>
+          <div className="landing-phone__card">
+            <strong>오늘의 우선순위</strong>
+            <span>사용중 제품 중 D-day가 가장 짧은 제품을 먼저 보여줍니다.</span>
+          </div>
+          <div className="landing-phone__card landing-phone__card--owned">
+            <strong>3개 보유</strong>
+            <span>같은 틴트도 유통기한별로 개별 관리</span>
           </div>
         </div>
       </section>
@@ -186,7 +237,10 @@ export function LandingPage() {
 
       <section className="landing-cta">
         <div>
-          <h2>오늘부터 내 화장품 선반을 정리해보세요.</h2>
+          <h2>
+            <span className="landing-cta__line">오늘부터 내 화장품</span>{' '}
+            <span className="landing-cta__line">선반을 정리해보세요.</span>
+          </h2>
           <p>제품 등록 → 개별 기한 관리 → 알림 확인 → 카카오톡 조회까지 하나의 흐름으로 이어집니다.</p>
         </div>
         <Link to="/signup">가입하고 시작하기</Link>

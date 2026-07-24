@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useState } from 'react';
+import { FormEvent, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   getUserProfile,
@@ -6,9 +6,11 @@ import {
   updateNotificationSettings,
   updateUserProfile,
   verifyCurrentPassword,
+  withdrawAccount,
   type NotificationSetting,
   type UserProfile,
 } from '../api/userApi';
+import { ApiRequestError } from '../api/client';
 import { getSavedUser, logout, updateSavedUser } from '../auth/authStore';
 import { PasswordVisibilityIcon } from '../components/auth/PasswordVisibilityIcon';
 import { Badge } from '../components/ui/Badge';
@@ -20,7 +22,6 @@ import { StatusMessage } from '../components/ui/StatusMessage';
 
 const defaultNotificationSetting: NotificationSetting = {
   expiryAlertEnabled: true,
-  expiryAlertDays: 30,
   alertTime: '07:00',
   expiredAlertEnabled: true,
   chatbotAlertEnabled: false,
@@ -47,6 +48,18 @@ export function MyPage() {
   const [changingPassword, setChangingPassword] = useState(false);
   const [passwordMessage, setPasswordMessage] = useState('');
   const [passwordError, setPasswordError] = useState('');
+  const [withdrawalModalOpen, setWithdrawalModalOpen] = useState(false);
+  const [withdrawalConfirmation, setWithdrawalConfirmation] = useState('');
+  const [withdrawalCurrentPassword, setWithdrawalCurrentPassword] = useState('');
+  const [showWithdrawalPassword, setShowWithdrawalPassword] = useState(false);
+  const [withdrawing, setWithdrawing] = useState(false);
+  const [withdrawalError, setWithdrawalError] = useState('');
+  const withdrawalConfirmationInputRef = useRef<HTMLInputElement>(null);
+
+  const requiresWithdrawalPassword = profile?.loginType === 'LOCAL';
+  const canWithdraw = withdrawalConfirmation === '탈퇴합니다'
+    && (!requiresWithdrawalPassword || withdrawalCurrentPassword.length > 0)
+    && !withdrawing;
 
   function normalizeNotificationSetting(setting: NotificationSetting): NotificationSetting {
     return {
@@ -128,6 +141,98 @@ export function MyPage() {
     setPasswordMessage('');
     setPasswordError('');
   }
+
+  function resetWithdrawalState() {
+    setWithdrawalConfirmation('');
+    setWithdrawalCurrentPassword('');
+    setShowWithdrawalPassword(false);
+    setWithdrawalError('');
+  }
+
+  function openWithdrawalModal() {
+    resetWithdrawalState();
+    setWithdrawalModalOpen(true);
+  }
+
+  function closeWithdrawalModal() {
+    if (withdrawing) {
+      return;
+    }
+
+    setWithdrawalModalOpen(false);
+    resetWithdrawalState();
+  }
+
+  function getWithdrawalErrorMessage(error: unknown) {
+    if (error instanceof ApiRequestError) {
+      switch (error.code) {
+        case 'WITHDRAWAL_CONFIRMATION_MISMATCH':
+          return '탈퇴 확인 문구가 일치하지 않습니다.';
+        case 'PASSWORD_MISMATCH':
+          return '비밀번호가 일치하지 않습니다.';
+        case 'ADMIN_WITHDRAWAL_NOT_ALLOWED':
+          return '관리자 계정은 이 기능으로 탈퇴할 수 없습니다.';
+        case 'ACCOUNT_SUSPENDED':
+          return '이용이 제한된 계정입니다.';
+        default:
+          return error.status === 401
+            ? '로그인 정보가 만료되었습니다. 다시 로그인해 주세요.'
+            : '회원 탈퇴를 완료하지 못했습니다. 잠시 후 다시 시도해 주세요.';
+      }
+    }
+
+    return '회원 탈퇴를 완료하지 못했습니다. 잠시 후 다시 시도해 주세요.';
+  }
+
+  async function handleWithdrawal() {
+    if (!canWithdraw) {
+      return;
+    }
+
+    setWithdrawing(true);
+    setWithdrawalError('');
+
+    try {
+      await withdrawAccount({
+        confirmation: withdrawalConfirmation,
+        ...(requiresWithdrawalPassword ? { currentPassword: withdrawalCurrentPassword } : {}),
+      });
+      resetWithdrawalState();
+      logout();
+      navigate('/login', {
+        replace: true,
+        state: { notice: '회원 탈퇴가 완료되었습니다. 재가입은 7일 후 가능합니다.' },
+      });
+    } catch (error) {
+      setWithdrawalCurrentPassword('');
+      setWithdrawalError(getWithdrawalErrorMessage(error));
+    } finally {
+      setWithdrawing(false);
+    }
+  }
+
+  useEffect(() => {
+    if (!withdrawalModalOpen) {
+      return undefined;
+    }
+
+    const focusFrame = window.requestAnimationFrame(() => withdrawalConfirmationInputRef.current?.focus());
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !withdrawing) {
+        setWithdrawalModalOpen(false);
+        setWithdrawalConfirmation('');
+        setWithdrawalCurrentPassword('');
+        setShowWithdrawalPassword(false);
+        setWithdrawalError('');
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.cancelAnimationFrame(focusFrame);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [withdrawalModalOpen, withdrawing]);
 
   async function handleCurrentPasswordVerify() {
     setPasswordMessage('');
@@ -385,6 +490,15 @@ export function MyPage() {
               <span>유통기한 알림을 받을게요</span>
             </label>
 
+            <label className="toggle-row">
+              <input
+                checked={settings.expiredAlertEnabled}
+                onChange={(event) => updateSetting('expiredAlertEnabled', event.target.checked)}
+                type="checkbox"
+              />
+              <span>기한이 지난 제품 알림을 받을게요</span>
+            </label>
+
             <label className="notification-time-field">
               알림 받을 시간
               <input
@@ -412,6 +526,107 @@ export function MyPage() {
           </form>
         </Card>
       </section>
+
+      <section aria-labelledby="withdrawal-title" className="mypage-account-management">
+        <Card className="mypage-withdrawal-card">
+          <div className="mypage-withdrawal-copy">
+            <p className="eyebrow">Account management</p>
+            <h2 id="withdrawal-title">회원 탈퇴</h2>
+            <p>탈퇴하면 등록한 제품, 알림, 이미지, 소셜·챗봇 연결을 포함한 모든 정보가 삭제됩니다.</p>
+            <p>삭제된 정보는 복구할 수 없습니다.</p>
+            <p>동일한 이메일 또는 카카오 계정으로는 탈퇴 후 7일이 지나야 다시 가입할 수 있습니다.</p>
+          </div>
+          <div className="mypage-withdrawal-actions">
+            <Button onClick={openWithdrawalModal} variant="danger">회원 탈퇴</Button>
+          </div>
+        </Card>
+      </section>
+
+      {withdrawalModalOpen && (
+        <div
+          className="withdrawal-modal-backdrop"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) {
+              closeWithdrawalModal();
+            }
+          }}
+        >
+          <section
+            aria-describedby="withdrawal-modal-description"
+            aria-labelledby="withdrawal-modal-title"
+            aria-modal="true"
+            className="withdrawal-modal"
+            role="dialog"
+          >
+            <div className="withdrawal-modal__header">
+              <p className="eyebrow">Account management</p>
+              <h2 id="withdrawal-modal-title">정말 탈퇴하시겠어요?</h2>
+              <p id="withdrawal-modal-description">탈퇴하면 모든 회원 정보와 사용자 데이터가 삭제되며 복구할 수 없습니다.</p>
+            </div>
+
+            <ul className="withdrawal-modal__notice-list">
+              <li>등록한 제품, 알림, 이미지, 소셜·챗봇 연결이 모두 삭제됩니다.</li>
+              <li>동일한 이메일 또는 카카오 계정으로는 7일 후에 다시 가입할 수 있습니다.</li>
+            </ul>
+
+            <div className="withdrawal-modal__fields">
+              <label htmlFor="withdrawal-confirmation">
+                확인 문구
+                <input
+                  autoComplete="off"
+                  id="withdrawal-confirmation"
+                  onChange={(event) => {
+                    setWithdrawalConfirmation(event.target.value);
+                    setWithdrawalError('');
+                  }}
+                  placeholder="탈퇴합니다"
+                  ref={withdrawalConfirmationInputRef}
+                  type="text"
+                  value={withdrawalConfirmation}
+                />
+                <small>계속하려면 “탈퇴합니다”를 정확히 입력해주세요.</small>
+              </label>
+
+              {requiresWithdrawalPassword && (
+                <label htmlFor="withdrawal-current-password">
+                  현재 비밀번호
+                  <span className="password-field">
+                    <input
+                      autoComplete="current-password"
+                      id="withdrawal-current-password"
+                      onChange={(event) => {
+                        setWithdrawalCurrentPassword(event.target.value);
+                        setWithdrawalError('');
+                      }}
+                      type={showWithdrawalPassword ? 'text' : 'password'}
+                      value={withdrawalCurrentPassword}
+                    />
+                    <button
+                      aria-label={showWithdrawalPassword ? '현재 비밀번호 숨기기' : '현재 비밀번호 보기'}
+                      className="password-toggle"
+                      onClick={() => setShowWithdrawalPassword((current) => !current)}
+                      type="button"
+                    >
+                      <PasswordVisibilityIcon visible={showWithdrawalPassword} />
+                    </button>
+                  </span>
+                </label>
+              )}
+            </div>
+
+            {withdrawalError && (
+              <StatusMessage aria-live="assertive" tone="error">{withdrawalError}</StatusMessage>
+            )}
+
+            <div className="withdrawal-modal__actions">
+              <Button disabled={withdrawing} onClick={closeWithdrawalModal} variant="secondary">취소</Button>
+              <Button disabled={!canWithdraw} onClick={handleWithdrawal} variant="danger">
+                {withdrawing ? '처리 중...' : '회원 탈퇴'}
+              </Button>
+            </div>
+          </section>
+        </div>
+      )}
     </main>
   );
 }

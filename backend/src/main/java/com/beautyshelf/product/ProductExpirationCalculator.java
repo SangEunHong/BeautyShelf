@@ -16,12 +16,19 @@ public final class ProductExpirationCalculator {
 
     public static ProductExpirationInfo calculate(ProductUnit unit, LocalDate today) {
         LocalDate openedExpirationDate = calculateOpenedExpirationDate(unit);
-        LocalDate recommendedUseByDate = min(unit.getExpirationDate(), openedExpirationDate);
+        EffectiveDeadlineBasis basis = resolveBasis(unit, openedExpirationDate);
+        LocalDate recommendedUseByDate = basis == EffectiveDeadlineBasis.OPENED_EXPIRATION_DATE
+            ? openedExpirationDate
+            : unit.getExpirationDate();
+        if (recommendedUseByDate == null) {
+            throw new IllegalStateException("A product unit needs an expiration date or an opened expiration date.");
+        }
         long dDay = ChronoUnit.DAYS.between(today, recommendedUseByDate);
 
         return new ProductExpirationInfo(
             openedExpirationDate,
             recommendedUseByDate,
+            basis,
             dDay,
             toDateStatus(dDay)
         );
@@ -36,11 +43,16 @@ public final class ProductExpirationCalculator {
         return unit.getOpenedDate().plusMonths(periodAfterOpeningMonths);
     }
 
-    private static LocalDate min(LocalDate first, LocalDate second) {
-        if (second == null || first.isBefore(second)) {
-            return first;
+    private static EffectiveDeadlineBasis resolveBasis(ProductUnit unit, LocalDate openedExpirationDate) {
+        if (unit.getUsageDeadlinePolicy() == UsageDeadlinePolicy.EXPIRATION_DATE
+            && unit.getExpirationDate() != null) {
+            return EffectiveDeadlineBasis.EXPIRATION_DATE;
         }
-        return second;
+        if (openedExpirationDate != null
+            && (unit.getExpirationDate() == null || openedExpirationDate.isBefore(unit.getExpirationDate()))) {
+            return EffectiveDeadlineBasis.OPENED_EXPIRATION_DATE;
+        }
+        return EffectiveDeadlineBasis.EXPIRATION_DATE;
     }
 
     private static DateStatus toDateStatus(long dDay) {

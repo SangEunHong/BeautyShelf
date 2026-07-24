@@ -48,7 +48,6 @@ public class UserProfileServiceTest {
         assertThat(response.kakaoLinked()).isFalse();
         assertThat(response.chatbotLinked()).isFalse();
         assertThat(response.notificationSetting().expiryAlertEnabled()).isTrue();
-        assertThat(response.notificationSetting().expiryAlertDays()).isEqualTo(30);
         assertThat(response.notificationSetting().expiredAlertEnabled()).isTrue();
         assertThat(response.notificationSetting().chatbotAlertEnabled()).isFalse();
         verify(notificationSettingRepository).save(any(UserNotificationSetting.class));
@@ -98,18 +97,20 @@ public class UserProfileServiceTest {
     }
 
     @Test
-    public void updateNotificationSettingRejectsOutOfRangeExpiryAlertDays() {
+    public void updateNotificationSettingUpdatesFixedPolicyToggles() {
         User user = user(1L, "beauty@example.com", "상은", LoginType.LOCAL);
         UserNotificationSetting setting = new UserNotificationSetting(user);
         when(userRepository.findById(1L)).thenReturn(Optional.of(user));
         when(notificationSettingRepository.findByUserId(1L)).thenReturn(Optional.of(setting));
 
-        assertThatThrownBy(() -> userProfileService.updateNotificationSetting(
+        UserProfileService service = userProfileService;
+        service.updateNotificationSetting(
             1L,
-            new UpdateNotificationSettingRequest(true, 366, LocalTime.of(7, 0), true, false)
-        ))
-            .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageContaining("expiryAlertDays");
+            new UpdateNotificationSettingRequest(false, LocalTime.of(7, 0), false, false)
+        );
+
+        assertThat(setting.isExpiryAlertEnabled()).isFalse();
+        assertThat(setting.isExpiredAlertEnabled()).isFalse();
     }
 
     @Test

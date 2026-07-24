@@ -1,9 +1,10 @@
-import { FormEvent, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { FormEvent, useEffect, useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { getKakaoLoginUrl, login } from '../api/authApi';
 import { saveAuth } from '../auth/authStore';
 import { AuthLayout } from '../components/auth/AuthLayout';
 import { PasswordVisibilityIcon } from '../components/auth/PasswordVisibilityIcon';
+import { StatusMessage } from '../components/ui/StatusMessage';
 
 type LoginFormErrors = Partial<Record<'email' | 'password', string>>;
 
@@ -26,12 +27,28 @@ function validateLoginForm(email: string, password: string) {
 
 export function LoginPage() {
   const navigate = useNavigate();
+  const location = useLocation();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [fieldErrors, setFieldErrors] = useState<LoginFormErrors>({});
   const [submitting, setSubmitting] = useState(false);
+  const [authNotice, setAuthNotice] = useState('');
+  const notice = typeof location.state === 'object'
+    && location.state !== null
+    && 'notice' in location.state
+    && typeof location.state.notice === 'string'
+    ? location.state.notice
+    : '';
+
+  useEffect(() => {
+    const storedNotice = sessionStorage.getItem('beautyshelf.authNotice');
+    if (storedNotice) {
+      setAuthNotice(storedNotice);
+      sessionStorage.removeItem('beautyshelf.authNotice');
+    }
+  }, []);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -48,8 +65,9 @@ export function LoginPage() {
     try {
       const response = await login({ email: email.trim(), password });
       saveAuth(response.accessToken, response.user);
-      navigate(response.user.termsRequired ? '/terms-consent' : '/dashboard', { replace: true });
-    } catch (error) {
+      const defaultPath = response.user.role === 'ADMIN' ? '/admin' : '/dashboard';
+      navigate(response.user.termsRequired ? '/terms-consent' : defaultPath, { replace: true });
+    } catch {
       setErrorMessage('이메일이나 비밀번호가 잘못되었습니다.');
     } finally {
       setSubmitting(false);
@@ -86,6 +104,9 @@ export function LoginPage() {
           <h1>로그인</h1>
           <p>이메일로 로그인하거나 카카오 계정으로 계속 진행하세요.</p>
         </div>
+
+        {notice && <StatusMessage tone="success">{notice}</StatusMessage>}
+        {authNotice && <StatusMessage tone="warning">{authNotice}</StatusMessage>}
 
         <label>
           이메일

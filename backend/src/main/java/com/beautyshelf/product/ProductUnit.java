@@ -28,6 +28,10 @@ public class ProductUnit {
     @JoinColumn(name = "product_id", nullable = false)
     private Product product;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "acquisition_event_id", nullable = false)
+    private AcquisitionEvent acquisitionEvent;
+
     @Column(name = "expiration_date", nullable = false)
     private LocalDate expirationDate;
 
@@ -40,6 +44,13 @@ public class ProductUnit {
     @Enumerated(EnumType.STRING)
     @Column(name = "usage_status", nullable = false, length = 30)
     private UsageStatus usageStatus;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "usage_deadline_policy", nullable = false, length = 30)
+    private UsageDeadlinePolicy usageDeadlinePolicy = UsageDeadlinePolicy.RECOMMENDED_DATE;
+
+    @Column(name = "usage_deadline_selected_at")
+    private LocalDateTime usageDeadlineSelectedAt;
 
     @Column(name = "storage_location", length = 100)
     private String storageLocation;
@@ -77,12 +88,20 @@ public class ProductUnit {
         this.product = product;
     }
 
+    void assignAcquisitionEvent(AcquisitionEvent acquisitionEvent) {
+        this.acquisitionEvent = acquisitionEvent;
+    }
+
     public Long getId() {
         return id;
     }
 
     public Product getProduct() {
         return product;
+    }
+
+    public AcquisitionEvent getAcquisitionEvent() {
+        return acquisitionEvent;
     }
 
     public LocalDate getExpirationDate() {
@@ -99,6 +118,14 @@ public class ProductUnit {
 
     public UsageStatus getUsageStatus() {
         return usageStatus;
+    }
+
+    public UsageDeadlinePolicy getUsageDeadlinePolicy() {
+        return usageDeadlinePolicy;
+    }
+
+    public LocalDateTime getUsageDeadlineSelectedAt() {
+        return usageDeadlineSelectedAt;
     }
 
     public String getStorageLocation() {
@@ -168,6 +195,21 @@ public class ProductUnit {
         UsageStatus previousStatus = usageStatus;
         usageStatus = UsageStatus.DISCARDED;
         return previousStatus;
+    }
+
+    public void useUntilExpiration() {
+        if (usageStatus != UsageStatus.UNOPENED && usageStatus != UsageStatus.IN_USE) {
+            throw new IllegalStateException("Completed product units cannot change their usage deadline.");
+        }
+        if (expirationDate == null) {
+            throw new IllegalStateException("An expiration date is required to continue using this product.");
+        }
+        if (usageDeadlinePolicy == UsageDeadlinePolicy.EXPIRATION_DATE) {
+            return;
+        }
+
+        usageDeadlinePolicy = UsageDeadlinePolicy.EXPIRATION_DATE;
+        usageDeadlineSelectedAt = LocalDateTime.now();
     }
 
     private void validateCompletableStatus(String actionName) {

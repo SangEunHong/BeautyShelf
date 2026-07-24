@@ -447,6 +447,7 @@ public class KakaoChatbotService {
     private Optional<Long> findDefaultEtcCategoryId() {
         List<Category> categories = categoryRepository.findAll();
         Optional<Category> parentEtc = categories.stream()
+            .filter(Category::isActive)
             .filter(category -> category.getParentId() == null)
             .filter(category -> "기타".equals(category.getName()))
             .findFirst();
@@ -456,6 +457,7 @@ public class KakaoChatbotService {
         }
 
         return categories.stream()
+            .filter(Category::isActive)
             .filter(category -> parentEtc.get().getId().equals(category.getParentId()))
             .filter(category -> "기타".equals(category.getName()))
             .map(Category::getId)

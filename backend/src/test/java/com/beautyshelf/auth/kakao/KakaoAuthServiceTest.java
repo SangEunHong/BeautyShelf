@@ -1,20 +1,24 @@
 package com.beautyshelf.auth.kakao;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.beautyshelf.auth.LoginResponse;
 import com.beautyshelf.security.JwtTokenProvider;
+import com.beautyshelf.security.AccountStatusException;
 import com.beautyshelf.social.SocialAccount;
 import com.beautyshelf.social.SocialAccountRepository;
 import com.beautyshelf.social.SocialProvider;
 import com.beautyshelf.user.LoginType;
 import com.beautyshelf.user.User;
 import com.beautyshelf.user.UserRepository;
+import com.beautyshelf.withdrawal.AccountRejoinCooldownService;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -28,6 +32,7 @@ public class KakaoAuthServiceTest {
     private final UserRepository userRepository = mock(UserRepository.class);
     private final PasswordEncoder passwordEncoder = mock(PasswordEncoder.class);
     private final JwtTokenProvider jwtTokenProvider = mock(JwtTokenProvider.class);
+    private final AccountRejoinCooldownService cooldownService = mock(AccountRejoinCooldownService.class);
 
     private KakaoAuthService kakaoAuthService;
 
@@ -41,7 +46,8 @@ public class KakaoAuthServiceTest {
             jwtTokenProvider,
             "kakao-rest-key",
             "http://localhost:5173/auth/kakao/callback",
-            "https://kauth.kakao.com"
+            "https://kauth.kakao.com",
+            cooldownService
         );
     }
 
@@ -71,6 +77,8 @@ public class KakaoAuthServiceTest {
 
         assertThat(response.accessToken()).isEqualTo("jwt");
         assertThat(response.user().email()).isEqualTo("new@example.com");
+        assertThat(response.user().role().name()).isEqualTo("USER");
+        assertThat(response.user().status().name()).isEqualTo("ACTIVE");
         verify(userRepository).save(any(User.class));
         verify(socialAccountRepository).save(any(SocialAccount.class));
     }
@@ -119,6 +127,58 @@ public class KakaoAuthServiceTest {
         kakaoAuthService.unlink(40L);
 
         verify(socialAccountRepository).deleteByUserIdAndProvider(40L, SocialProvider.KAKAO);
+    }
+
+    @Test
+    public void suspendedExistingKakaoUserCannotLogin() {
+        User user = withId(new User("suspended@example.com", "pw", "Suspended", LoginType.KAKAO), 50L);
+        user.suspend("reason");
+        SocialAccount socialAccount = new SocialAccount(user, SocialProvider.KAKAO, "suspended-id", "suspended@example.com");
+        mockKakaoIdentity("suspended-id", "suspended@example.com", "Suspended");
+        when(socialAccountRepository.findByProviderAndProviderUserId(SocialProvider.KAKAO, "suspended-id"))
+            .thenReturn(Optional.of(socialAccount));
+
+        assertThatThrownBy(() -> kakaoAuthService.loginWithCode("code"))
+            .isInstanceOfSatisfying(AccountStatusException.class,
+                exception -> assertThat(exception.getCode()).isEqualTo("ACCOUNT_SUSPENDED"));
+        verify(jwtTokenProvider, never()).createToken(any(), anyString());
+    }
+
+    @Test
+    public void withdrawnExistingKakaoUserCannotLogin() {
+        User user = withId(new User("withdrawn@example.com", "pw", "Withdrawn", LoginType.KAKAO), 60L);
+        user.withdraw();
+        SocialAccount socialAccount = new SocialAccount(user, SocialProvider.KAKAO, "withdrawn-id", "withdrawn@example.com");
+        mockKakaoIdentity("withdrawn-id", "withdrawn@example.com", "Withdrawn");
+        when(socialAccountRepository.findByProviderAndProviderUserId(SocialProvider.KAKAO, "withdrawn-id"))
+            .thenReturn(Optional.of(socialAccount));
+
+        assertThatThrownBy(() -> kakaoAuthService.loginWithCode("code"))
+            .isInstanceOfSatisfying(AccountStatusException.class,
+                exception -> assertThat(exception.getCode()).isEqualTo("ACCOUNT_WITHDRAWN"));
+        verify(jwtTokenProvider, never()).createToken(any(), anyString());
+    }
+
+    @Test
+    public void withdrawnEmailUserIsNotRecreatedOrLinkedDuringKakaoLogin() {
+        User user = withId(new User("withdrawn@example.com", "pw", "Withdrawn", LoginType.LOCAL), 70L);
+        user.withdraw();
+        mockKakaoIdentity("new-provider-id", "withdrawn@example.com", "Withdrawn");
+        when(socialAccountRepository.findByProviderAndProviderUserId(SocialProvider.KAKAO, "new-provider-id"))
+            .thenReturn(Optional.empty());
+        when(userRepository.findByEmail("withdrawn@example.com")).thenReturn(Optional.of(user));
+
+        assertThatThrownBy(() -> kakaoAuthService.loginWithCode("code"))
+            .isInstanceOf(AccountStatusException.class);
+        verify(userRepository, never()).save(any(User.class));
+        verify(socialAccountRepository, never()).save(any(SocialAccount.class));
+    }
+
+    private void mockKakaoIdentity(String providerUserId, String email, String nickname) {
+        when(kakaoOAuthClient.requestToken("code", "http://localhost:5173/auth/kakao/callback"))
+            .thenReturn(new KakaoTokenResponse("kakao-token", "bearer", 3600L, null));
+        when(kakaoOAuthClient.requestUserInfo("kakao-token"))
+            .thenReturn(new KakaoUserInfo(providerUserId, email, nickname));
     }
 
     private User withId(User user, Long id) {

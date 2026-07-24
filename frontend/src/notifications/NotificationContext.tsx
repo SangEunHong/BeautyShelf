@@ -1,11 +1,13 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import {
+  decideNotificationUsageDeadline,
   getNotifications,
   markAllNotificationsAsRead,
   markNotificationAsRead,
-  NotificationItem,
+  type NotificationItem,
 } from '../api/notificationApi';
+import type { UsageDeadlinePolicy } from '../api/productApi';
 
 type NotificationLoadState = 'idle' | 'loading' | 'success' | 'error';
 
@@ -17,6 +19,7 @@ type NotificationContextValue = {
   refreshNotifications: () => Promise<void>;
   readNotification: (notificationId: number) => Promise<void>;
   readAllNotifications: () => Promise<void>;
+  decideUsageDeadline: (notificationId: number, policy: UsageDeadlinePolicy) => Promise<void>;
   resetNotifications: () => void;
 };
 
@@ -56,6 +59,11 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     setNotifications((current) => current.map((item) => ({ ...item, read: true })));
   }, []);
 
+  const decideUsageDeadline = useCallback(async (notificationId: number, policy: UsageDeadlinePolicy) => {
+    const updated = await decideNotificationUsageDeadline(notificationId, policy);
+    setNotifications((current) => current.map((item) => item.id === notificationId ? updated : item));
+  }, []);
+
   const resetNotifications = useCallback(() => {
     setNotifications([]);
     setLoadState('idle');
@@ -70,6 +78,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     refreshNotifications,
     readNotification,
     readAllNotifications,
+    decideUsageDeadline,
     resetNotifications,
   }), [
     notifications,
@@ -78,6 +87,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     refreshNotifications,
     readNotification,
     readAllNotifications,
+    decideUsageDeadline,
     resetNotifications,
   ]);
 

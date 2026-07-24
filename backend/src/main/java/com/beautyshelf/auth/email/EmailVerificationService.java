@@ -4,6 +4,7 @@ import com.beautyshelf.auth.recovery.TokenHashUtil;
 import com.beautyshelf.user.LoginType;
 import com.beautyshelf.user.User;
 import com.beautyshelf.user.UserRepository;
+import com.beautyshelf.withdrawal.AccountRejoinCooldownService;
 import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.LocalDateTime;
@@ -29,6 +30,7 @@ public class EmailVerificationService {
     private final UserRepository userRepository;
     private final ObjectProvider<JavaMailSender> javaMailSenderProvider;
     private final Environment environment;
+    private final AccountRejoinCooldownService cooldownService;
     private final Clock clock;
     private final SecureRandom secureRandom = new SecureRandom();
     private final String mailHost;
@@ -43,6 +45,7 @@ public class EmailVerificationService {
         UserRepository userRepository,
         ObjectProvider<JavaMailSender> javaMailSenderProvider,
         Environment environment,
+        AccountRejoinCooldownService cooldownService,
         @Value("${spring.mail.host:}") String mailHost,
         @Value("${app.email-verification.from:no-reply@beautyshelf.local}") String mailFrom,
         @Value("${app.email-verification.from-name:BeautyShelf}") String mailFromName,
@@ -55,6 +58,7 @@ public class EmailVerificationService {
         this.userRepository = userRepository;
         this.javaMailSenderProvider = javaMailSenderProvider;
         this.environment = environment;
+        this.cooldownService = cooldownService;
         this.clock = Clock.systemDefaultZone();
         this.mailHost = mailHost;
         this.mailFrom = formatFromAddress(mailFrom, mailFromName);
@@ -67,6 +71,7 @@ public class EmailVerificationService {
     @Transactional
     public EmailVerificationResponse sendSignupCode(EmailVerificationSendRequest request) {
         String email = normalizeEmail(request.email());
+        cooldownService.assertEmailRegistrationAllowed(email);
         if (userRepository.existsByEmail(email)) {
             throw new IllegalArgumentException("이미 가입된 이메일입니다.");
         }

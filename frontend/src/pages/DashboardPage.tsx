@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { Dashboard, DashboardPriorityProductUnit, getDashboard } from '../api/dashboardApi';
 import { DateStatus, UsageStatus } from '../api/productApi';
 import { MetricCard } from '../components/dashboard/MetricCard';
-import { Badge } from '../components/ui/Badge';
+import { Badge, DdayBadge } from '../components/ui/Badge';
 import { EmptyState } from '../components/ui/EmptyState';
 import { PageTitle } from '../components/ui/PageTitle';
 import { StatusMessage } from '../components/ui/StatusMessage';
@@ -17,19 +17,6 @@ function getDateStatusBadgeTone(dateStatus: DateStatus | null) {
     return 'danger';
   }
   if (dateStatus === 'EXPIRING') {
-    return 'warning';
-  }
-  return 'success';
-}
-
-function getDdayBadgeTone(dDay: number | null) {
-  if (dDay === null) {
-    return 'neutral';
-  }
-  if (dDay < 0) {
-    return 'danger';
-  }
-  if (dDay <= 30) {
     return 'warning';
   }
   return 'success';
@@ -153,7 +140,11 @@ export function DashboardPage() {
               <div className="section-title-row">
                 <div>
                   <h2>기한 구간 분포</h2>
-                  <p>우선 확인할 보유 제품을 남은 기한별로 나누어 보여드려요.</p>
+                  <p className="dashboard-deadline-distribution__description">
+                    우선 확인할 보유 제품을
+                    <br className="dashboard-deadline-distribution__mobile-break" />
+                    남은 기한별로 나누어 보여드려요.
+                  </p>
                 </div>
                 <Badge tone="lavender">우선 확인 {dashboard.firstUseToday.length}개</Badge>
               </div>
@@ -189,7 +180,7 @@ export function DashboardPage() {
                   {dashboard.firstUseToday.slice(0, 2).map((unit, index) => {
                     const displayName = formatDashboardUnitTitle(unit, dashboard.recentProducts, index);
                     const thumbnailImageUrl = getDashboardThumbnailImageUrl(unit, dashboard.recentProducts);
-                    const deadline = resolveDeadlineBasis(unit);
+                  const deadline = resolveDeadlineBasis(unit);
 
                     return (
                       <Link className="dashboard-prototype-today-item" key={`${unit.productId}-${unit.productUnitId ?? index}`} to={`/products/${unit.productId}`}>
@@ -208,7 +199,7 @@ export function DashboardPage() {
                           )}
                         </span>
                         <span className="dashboard-prototype-today-badges">
-                          {deadline && <Badge tone={getDdayBadgeTone(unit.dDay)}>{formatDDay(deadline.targetDate)} · {deadline.label}</Badge>}
+                          {deadline && <DdayBadge dDay={unit.dDay}>{formatDDay(deadline.targetDate)} · {deadline.label}</DdayBadge>}
                           <Badge tone={getUsageStatusBadgeTone(unit.usageStatus)}>{usageStatusLabels[unit.usageStatus]}</Badge>
                         </span>
                       </Link>
@@ -246,6 +237,8 @@ export function DashboardPage() {
                     usageStatus: product.nearestUsageStatus,
                     expirationDate: product.nearestExpirationDate,
                     openedExpirationDate: product.nearestOpenedExpirationDate,
+                    recommendedUseByDate: product.nearestRecommendedUseByDate,
+                    effectiveDeadlineBasis: product.nearestEffectiveDeadlineBasis,
                   });
                   return (
                   <Link className="dashboard-product-row" key={product.id} to={`/products/${product.id}`}>
@@ -257,7 +250,7 @@ export function DashboardPage() {
                       </span>
                     </span>
                     <span className="badge-row">
-                      {deadline && <Badge tone={getDdayBadgeTone(product.nearestDDay)}>{formatDDay(deadline.targetDate)}</Badge>}
+                      {deadline && <DdayBadge dDay={product.nearestDDay}>{formatDDay(deadline.targetDate)}</DdayBadge>}
                       {deadline && <Badge tone="lavender">{deadline.label}</Badge>}
                       <Badge tone={getDateStatusBadgeTone(product.nearestDateStatus)}>{getDateStatusLabel(product.nearestDateStatus)}</Badge>
                     </span>

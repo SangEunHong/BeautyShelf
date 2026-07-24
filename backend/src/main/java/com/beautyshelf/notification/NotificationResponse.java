@@ -3,6 +3,8 @@ package com.beautyshelf.notification;
 import com.beautyshelf.product.Product;
 import com.beautyshelf.product.ProductExpirationInfo;
 import com.beautyshelf.product.ProductUnit;
+import com.beautyshelf.product.EffectiveDeadlineBasis;
+import com.beautyshelf.product.UsageDeadlinePolicy;
 import com.beautyshelf.product.UsageStatus;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -20,9 +22,14 @@ public record NotificationResponse(
     String shadeName,
     String imageUrl,
     UsageStatus usageStatus,
+    LocalDate targetDate,
     LocalDate expirationDate,
     LocalDate openedExpirationDate,
     LocalDate recommendedUseByDate,
+    EffectiveDeadlineBasis effectiveDeadlineBasis,
+    UsageDeadlinePolicy usageDeadlinePolicy,
+    UsageDeadlineDecision usageDeadlineDecision,
+    long dDay,
     LocalDateTime readAt,
     LocalDateTime createdAt
 ) {
@@ -44,9 +51,14 @@ public record NotificationResponse(
             product.getShadeName(),
             product.getImageUrl(),
             unit.getUsageStatus(),
+            notification.getTargetDate(),
             unit.getExpirationDate(),
             expirationInfo.openedExpirationDate(),
             expirationInfo.recommendedUseByDate(),
+            expirationInfo.effectiveDeadlineBasis(),
+            unit.getUsageDeadlinePolicy(),
+            notification.getUsageDeadlineDecision(),
+            expirationInfo.dDay(),
             notification.getReadAt(),
             notification.getCreatedAt()
         );

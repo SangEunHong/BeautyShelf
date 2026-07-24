@@ -6,5 +6,6 @@ public enum NotificationType {
     D_30,
     D_7,
     D_DAY,
-    EXPIRED
+    EXPIRED,
+    OPEN_AFTER_EXPIRY_DECISION
 }

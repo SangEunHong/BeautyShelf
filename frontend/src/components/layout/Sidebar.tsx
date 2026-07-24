@@ -2,7 +2,7 @@ import { NavLink, useNavigate } from 'react-router-dom';
 import { getSavedUser, logout } from '../../auth/authStore';
 import { useNotifications } from '../../notifications/NotificationContext';
 
-type SidebarIconName = 'dashboard' | 'products' | 'add' | 'notifications' | 'statistics' | 'chatbot';
+type SidebarIconName = 'dashboard' | 'service' | 'products' | 'add' | 'notifications' | 'statistics' | 'chatbot';
 
 type SidebarProps = {
   isOpen: boolean;
@@ -10,6 +10,7 @@ type SidebarProps = {
 };
 
 const mainMenuItems: { label: string; path: string; icon: SidebarIconName }[] = [
+  { label: '서비스 소개', path: '/service-intro', icon: 'service' },
   { label: '대시보드', path: '/dashboard', icon: 'dashboard' },
   { label: '내 화장품', path: '/products', icon: 'products' },
   { label: '제품 등록', path: '/products/new', icon: 'add' },
@@ -22,6 +23,17 @@ const connectMenuItems: { label: string; path: string; icon: SidebarIconName }[]
 ];
 
 function SidebarIcon({ name }: { name: SidebarIconName }) {
+  if (name === 'service') {
+    return (
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M6 4.5h12v15H6z" />
+        <path d="M9 8h6" />
+        <path d="M9 11.5h6" />
+        <path d="M9 15h3" />
+      </svg>
+    );
+  }
+
   if (name === 'dashboard') {
     return (
       <svg viewBox="0 0 24 24" aria-hidden="true">

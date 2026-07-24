@@ -1,12 +1,16 @@
 import { getApi, postApi, postPublicApi } from './client';
 
 export type LoginType = 'LOCAL' | 'KAKAO';
+export type UserRole = 'USER' | 'ADMIN';
+export type UserStatus = 'ACTIVE' | 'SUSPENDED' | 'WITHDRAWN';
 
 export type AuthUser = {
   id: number;
   email: string;
   nickname: string;
   loginType: LoginType;
+  role: UserRole;
+  status: UserStatus;
   termsAgreed: boolean;
   privacyAgreed: boolean;
   marketingAgreed: boolean;

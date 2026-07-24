@@ -79,6 +79,9 @@ public class Product {
     @OneToMany(mappedBy = "product", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<ProductUnit> units = new ArrayList<>();
 
+    @OneToMany(mappedBy = "product", cascade = CascadeType.ALL, orphanRemoval = true)
+    private List<AcquisitionEvent> acquisitionEvents = new ArrayList<>();
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
@@ -176,6 +179,10 @@ public class Product {
         return units;
     }
 
+    public List<AcquisitionEvent> getAcquisitionEvents() {
+        return acquisitionEvents;
+    }
+
     public LocalDateTime getCreatedAt() {
         return createdAt;
     }
@@ -192,6 +199,10 @@ public class Product {
     public void removeUnit(ProductUnit unit) {
         units.remove(unit);
         unit.assignProduct(null);
+    }
+
+    public void addAcquisitionEvent(AcquisitionEvent acquisitionEvent) {
+        acquisitionEvents.add(acquisitionEvent);
     }
 
     public void update(

@@ -27,4 +27,6 @@ public interface EmailVerificationCodeRepository extends JpaRepository<EmailVeri
         String email,
         EmailVerificationPurpose purpose
     );
+
+    void deleteByEmail(String email);
 }

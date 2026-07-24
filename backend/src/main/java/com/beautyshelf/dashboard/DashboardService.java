@@ -1,6 +1,7 @@
 package com.beautyshelf.dashboard;
 
 import com.beautyshelf.notification.NotificationService;
+import com.beautyshelf.product.AcquisitionEventRepository;
 import com.beautyshelf.product.DateStatus;
 import com.beautyshelf.product.Product;
 import com.beautyshelf.product.ProductExpirationCalculator;
@@ -12,6 +13,7 @@ import com.beautyshelf.product.UsageStatus;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -19,10 +21,16 @@ import org.springframework.transaction.annotation.Transactional;
 public class DashboardService {
 
     private final ProductRepository productRepository;
+    private final AcquisitionEventRepository acquisitionEventRepository;
     private final NotificationService notificationService;
 
-    public DashboardService(ProductRepository productRepository, NotificationService notificationService) {
+    public DashboardService(
+        ProductRepository productRepository,
+        AcquisitionEventRepository acquisitionEventRepository,
+        NotificationService notificationService
+    ) {
         this.productRepository = productRepository;
+        this.acquisitionEventRepository = acquisitionEventRepository;
         this.notificationService = notificationService;
     }
 
@@ -36,6 +44,12 @@ public class DashboardService {
             .flatMap(product -> product.getUnits().stream())
             .filter(this::isActiveUnit)
             .toList();
+        Set<Long> repurchaseProductIds = activeProducts.isEmpty()
+            ? Set.of()
+            : Set.copyOf(acquisitionEventRepository.findRepurchaseProductIdsByUserIdAndProductIds(
+                userId,
+                activeProducts.stream().map(Product::getId).toList()
+            ));
 
         return new DashboardResponse(
             activeProducts.size(),
@@ -44,7 +58,9 @@ public class DashboardService {
             activeProducts.stream().filter(product -> product.getProductType() == ProductType.SAMPLE).count(),
             countDateStatus(activeUnits, DateStatus.EXPIRING),
             countDateStatus(activeUnits, DateStatus.EXPIRED),
-            activeProducts.stream().limit(5).map(ProductListResponse::from).toList(),
+            activeProducts.stream().limit(5)
+                .map(product -> ProductListResponse.from(product, repurchaseProductIds.contains(product.getId())))
+                .toList(),
             activeUnits.stream()
                 .sorted(Comparator.comparing(unit -> ProductExpirationCalculator.calculate(unit).recommendedUseByDate()))
                 .limit(5)

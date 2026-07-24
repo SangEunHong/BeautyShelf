@@ -1,102 +1,86 @@
 import { Link } from 'react-router-dom';
-import { DateStatus, ProductSummary, ProductType } from '../../api/productApi';
-import { Badge } from '../ui/Badge';
+import type { ProductListCardViewModel } from '../../utils/productListView';
+import { formatDdayValue } from '../../utils/deadline';
+import { Badge, DdayBadge } from '../ui/Badge';
 import { ProductImage } from './ProductImage';
-import { ProductMetaGrid } from './ProductMetaGrid';
-import { formatProductDisplayName } from '../../utils/productDisplayName';
-import { formatDDay, formatDeadlineDate, resolveDeadlineBasis } from '../../utils/deadline';
 
-const productTypeLabels: Record<ProductType, string> = {
+const productTypeLabels = {
   NORMAL: '일반',
   SAMPLE: '샘플',
   EYE_PRODUCT: '아이제품',
-};
-
-function getDdayTone(dDay: number | null) {
-  if (dDay === null) {
-    return 'neutral';
-  }
-  if (dDay < 0) {
-    return 'danger';
-  }
-  if (dDay <= 30) {
-    return 'warning';
-  }
-  return 'success';
-}
-
-function getDateStatusTone(dateStatus: DateStatus | null) {
-  if (dateStatus === 'EXPIRED') {
-    return 'danger';
-  }
-  if (dateStatus === 'EXPIRING') {
-    return 'warning';
-  }
-  return 'success';
-}
-
-function getDateStatusLabel(dateStatus: DateStatus | null) {
-  if (dateStatus === 'EXPIRED') {
-    return '만료';
-  }
-  if (dateStatus === 'EXPIRING') {
-    return '임박';
-  }
-  return '여유';
-}
+} as const;
 
 type ProductCardProps = {
-  product: ProductSummary;
+  card: ProductListCardViewModel;
+  onReregister?: (productId: number) => void;
 };
 
-export function ProductCard({ product }: ProductCardProps) {
-  const productTitle = formatProductDisplayName(product);
-  const deadline = resolveDeadlineBasis({
-    usageStatus: product.nearestUsageStatus,
-    expirationDate: product.nearestExpirationDate,
-    openedExpirationDate: product.nearestOpenedExpirationDate,
-  });
+export function ProductCard({ card, onReregister }: ProductCardProps) {
+  const { product, unit } = card;
+  const brandAndName = [product.brand?.trim(), product.productName.trim()]
+    .filter(Boolean)
+    .join(' ');
 
   return (
-    <Link className="product-card-link" to={`/products/${product.id}`}>
-      <article className="product-card">
-        <div className="product-card__badges">
-          {deadline && <Badge tone={getDdayTone(product.nearestDDay)}>{formatDDay(deadline.targetDate)}</Badge>}
-          {deadline && <Badge tone="lavender">{deadline.label}</Badge>}
-          <Badge tone={getDateStatusTone(product.nearestDateStatus)}>{getDateStatusLabel(product.nearestDateStatus)}</Badge>
+    <div className="product-card-shell">
+      <Link aria-label={card.accessibleLabel} className="product-card-link" to={card.to}>
+      <article className={unit ? 'product-card product-card--unit' : 'product-card'}>
+        <div className="product-card__visual">
+          <div className="product-card__badges">
+            {card.dDay !== null && (
+              <DdayBadge dDay={card.dDay}>{formatDdayValue(card.dDay)}</DdayBadge>
+            )}
+            {card.imageLabels.map((label) => (
+              <Badge key={label} tone="lavender">{label}</Badge>
+            ))}
+          </div>
+          <ProductImage alt={product.productName} imageUrl={product.imageUrl} />
         </div>
-
-        <ProductImage alt={product.productName} imageUrl={product.imageUrl} />
 
         <div className="product-card__body">
           <div>
             <p className="product-card__meta">
               {productTypeLabels[product.productType]} · {product.categoryName}
             </p>
-            <h2 className="product-card__title" title={productTitle}>{productTitle}</h2>
+            <h2 className="product-card__title" title={card.accessibleLabel}>
+              {brandAndName}
+            </h2>
+            {(product.shadeName?.trim() || card.unitNo !== null) && (
+              <p className="product-card__supporting">
+                {product.shadeName?.trim() && <span>{product.shadeName.trim()}</span>}
+                {card.unitNo !== null && <span>보유 제품 #{card.unitNo}</span>}
+              </p>
+            )}
           </div>
 
-          <div className="badge-row">
-            {product.productType === 'SAMPLE' && <Badge tone="lavender">샘플</Badge>}
-            {product.productType === 'EYE_PRODUCT' && <Badge tone="info">아이제품</Badge>}
-            {product.unopenedUnitCount > 0 && <Badge tone="neutral">미개봉 {product.unopenedUnitCount}</Badge>}
-            {product.multipleOwned && <Badge tone="blush">복수보유</Badge>}
-            {product.repurchase && <Badge tone="warning">재구매</Badge>}
-          </div>
+          {card.badges.length > 0 && (
+            <div className="badge-row">
+              {card.badges.map((badge) => (
+                <Badge key={`${badge.tone}-${badge.label}`} tone={badge.tone}>{badge.label}</Badge>
+              ))}
+            </div>
+          )}
         </div>
 
-        <ProductMetaGrid
-          deadlineDate={deadline?.targetDate ?? null}
-          deadlineLabel={deadline?.label ?? null}
-          totalUnitCount={product.totalUnitCount}
-          unopenedUnitCount={product.unopenedUnitCount}
-        />
-        {deadline?.label === '개봉 후 사용기한' && product.nearestExpirationDate && (
-          <p className="product-card__secondary-deadline">
-            유통기한 {formatDeadlineDate(product.nearestExpirationDate)} · {formatDDay(product.nearestExpirationDate)}
-          </p>
-        )}
+        <dl className="product-card-metrics">
+          {card.metrics.map((metric) => (
+            <div key={metric.label}>
+              <dt>{metric.label}</dt>
+              <dd className={metric.title ? 'is-clamped' : undefined} title={metric.title}>{metric.value}</dd>
+            </div>
+          ))}
+        </dl>
       </article>
-    </Link>
+      </Link>
+      {onReregister && (
+        <button
+          className="product-card__reregister"
+          type="button"
+          onClick={() => onReregister(product.id)}
+        >
+          다시 등록
+        </button>
+      )}
+    </div>
   );
 }

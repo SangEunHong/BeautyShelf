@@ -19,7 +19,7 @@ public class CategoryServiceTest {
         Category toner = category(2L, 1L, "토너", 1);
         Category cream = category(3L, 1L, "크림", 2);
 
-        when(categoryRepository.findAllByOrderByDisplayOrderAscNameAsc())
+        when(categoryRepository.findAllByActiveTrueOrderByDisplayOrderAscNameAsc())
             .thenReturn(List.of(skincare, toner, cream));
 
         List<CategoryResponse> result = categoryService.getCategoryTree();
@@ -30,12 +30,24 @@ public class CategoryServiceTest {
             .containsExactly("토너", "크림");
     }
 
+    @Test
+    public void getCategoryTreeExcludesChildrenWhoseInactiveParentIsNotReturned() {
+        Category orphanedChild = category(2L, 1L, "Child", 1);
+        when(categoryRepository.findAllByActiveTrueOrderByDisplayOrderAscNameAsc())
+            .thenReturn(List.of(orphanedChild));
+
+        List<CategoryResponse> result = categoryService.getCategoryTree();
+
+        assertThat(result).isEmpty();
+    }
+
     private Category category(Long id, Long parentId, String name, int displayOrder) {
         Category category = new Category();
         ReflectionTestUtils.setField(category, "id", id);
         ReflectionTestUtils.setField(category, "parentId", parentId);
         ReflectionTestUtils.setField(category, "name", name);
         ReflectionTestUtils.setField(category, "displayOrder", displayOrder);
+        ReflectionTestUtils.setField(category, "active", true);
         return category;
     }
 }

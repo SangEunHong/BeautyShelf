@@ -16,4 +16,8 @@ public record ApiResponse<T>(
     public static ApiResponse<Void> error(ApiError error) {
         return new ApiResponse<>(false, null, error, LocalDateTime.now());
     }
+
+    public static <T> ApiResponse<T> error(T data, ApiError error) {
+        return new ApiResponse<>(false, data, error, LocalDateTime.now());
+    }
 }

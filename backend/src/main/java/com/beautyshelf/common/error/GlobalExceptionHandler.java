@@ -5,8 +5,15 @@ import com.beautyshelf.common.api.ApiResponse;
 import com.beautyshelf.auth.DuplicateEmailException;
 import com.beautyshelf.auth.email.EmailVerificationException;
 import com.beautyshelf.notification.NotificationNotFoundException;
+import com.beautyshelf.category.InactiveCategoryException;
 import com.beautyshelf.product.ProductNotFoundException;
 import com.beautyshelf.product.ProductUnitNotFoundException;
+import com.beautyshelf.security.AccountStatusException;
+import com.beautyshelf.withdrawal.RejoinCooldownActiveException;
+import com.beautyshelf.withdrawal.RejoinCooldownResponse;
+import com.beautyshelf.withdrawal.WithdrawalConfirmationMismatchException;
+import com.beautyshelf.withdrawal.WithdrawalPasswordMismatchException;
+import com.beautyshelf.withdrawal.AdminWithdrawalNotAllowedException;
 import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -22,6 +29,12 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 public class GlobalExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+
+    @ExceptionHandler(AdminApiException.class)
+    public ResponseEntity<ApiResponse<Void>> handleAdminApi(AdminApiException exception) {
+        return ResponseEntity.status(exception.getStatus())
+            .body(ApiResponse.error(ApiError.of(exception.getCode(), exception.getMessage())));
+    }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ApiResponse<Void>> handleValidation(MethodArgumentNotValidException exception) {
@@ -47,10 +60,39 @@ public class GlobalExceptionHandler {
             .body(ApiResponse.error(ApiError.of("BAD_REQUEST", exception.getMessage())));
     }
 
+    @ExceptionHandler(InactiveCategoryException.class)
+    public ResponseEntity<ApiResponse<Void>> handleInactiveCategory(InactiveCategoryException exception) {
+        return ResponseEntity.badRequest()
+            .body(ApiResponse.error(ApiError.of("INACTIVE_CATEGORY", exception.getMessage())));
+    }
+
     @ExceptionHandler(DuplicateEmailException.class)
     public ResponseEntity<ApiResponse<Void>> handleDuplicateEmail(DuplicateEmailException exception) {
         return ResponseEntity.status(HttpStatus.CONFLICT)
             .body(ApiResponse.error(ApiError.of("DUPLICATE_EMAIL", exception.getMessage())));
+    }
+
+    @ExceptionHandler(RejoinCooldownActiveException.class)
+    public ResponseEntity<ApiResponse<RejoinCooldownResponse>> handleRejoinCooldown(RejoinCooldownActiveException exception) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(ApiResponse.error(
+            new RejoinCooldownResponse(exception.getAvailableAt()),
+            ApiError.of("REJOIN_COOLDOWN_ACTIVE", exception.getMessage())
+        ));
+    }
+
+    @ExceptionHandler(WithdrawalConfirmationMismatchException.class)
+    public ResponseEntity<ApiResponse<Void>> handleWithdrawalConfirmation(WithdrawalConfirmationMismatchException exception) {
+        return ResponseEntity.badRequest().body(ApiResponse.error(ApiError.of("WITHDRAWAL_CONFIRMATION_MISMATCH", exception.getMessage())));
+    }
+
+    @ExceptionHandler(WithdrawalPasswordMismatchException.class)
+    public ResponseEntity<ApiResponse<Void>> handleWithdrawalPassword(WithdrawalPasswordMismatchException exception) {
+        return ResponseEntity.badRequest().body(ApiResponse.error(ApiError.of("PASSWORD_MISMATCH", exception.getMessage())));
+    }
+
+    @ExceptionHandler(AdminWithdrawalNotAllowedException.class)
+    public ResponseEntity<ApiResponse<Void>> handleAdminWithdrawal(AdminWithdrawalNotAllowedException exception) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(ApiResponse.error(ApiError.of("ADMIN_WITHDRAWAL_NOT_ALLOWED", exception.getMessage())));
     }
 
     @ExceptionHandler(EmailVerificationException.class)
@@ -63,6 +105,12 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiResponse<Void>> handleBadCredentials(BadCredentialsException exception) {
         return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
             .body(ApiResponse.error(ApiError.of("INVALID_CREDENTIALS", "Invalid email or password.")));
+    }
+
+    @ExceptionHandler(AccountStatusException.class)
+    public ResponseEntity<ApiResponse<Void>> handleAccountStatus(AccountStatusException exception) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN)
+            .body(ApiResponse.error(ApiError.of(exception.getCode(), exception.getMessage())));
     }
 
     @ExceptionHandler(ProductNotFoundException.class)

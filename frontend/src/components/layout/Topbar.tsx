@@ -13,6 +13,7 @@ const notificationTypeLabels: Record<NotificationType, string> = {
   D_7: 'D-7',
   D_DAY: 'D-Day',
   EXPIRED: '만료',
+  OPEN_AFTER_EXPIRY_DECISION: '개봉 후 사용기한 경과',
 };
 
 type TopbarProps = {
@@ -89,6 +90,11 @@ export function Topbar({ isSidebarOpen, onMenuClick }: TopbarProps) {
   }, [isOpen]);
 
   async function handleNotificationClick(notification: NotificationItem) {
+    if (notification.notificationType === 'OPEN_AFTER_EXPIRY_DECISION') {
+      setIsOpen(false);
+      navigate('/notifications');
+      return;
+    }
     await readNotification(notification.id);
     setIsOpen(false);
     if (notification.productId) navigate(`/products/${notification.productId}`);

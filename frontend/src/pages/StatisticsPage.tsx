@@ -1,36 +1,26 @@
-import { CSSProperties, useEffect, useMemo, useState } from 'react';
+import { CSSProperties, useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   BrandStatistics,
   CategoryStatistics,
+  CategoryUsageResult,
   getBrandStatistics,
   getCategoryStatistics,
-  getDiscardedProducts,
-  getDiscardedStatistics,
-  getFinishedProducts,
-  getFinishedStatistics,
-  getRepurchaseStatistics,
-  RepurchaseProduct,
-  RepurchaseStatistics,
-  StatusStatistics,
-  StatusChangedProductUnit,
+  getCategoryUsageResults,
+  getMonthlyUsageResults,
+  getProductUsageResults,
+  getStatisticsSummary,
+  MonthlyUsageResult,
+  ProductUsageResult,
+  StatisticsSummary,
 } from '../api/statisticsApi';
 import { MetricCard } from '../components/dashboard/MetricCard';
-import { ProductImage } from '../components/product/ProductImage';
 import { EmptyState } from '../components/ui/EmptyState';
 import { PageTitle } from '../components/ui/PageTitle';
 import { StatusMessage } from '../components/ui/StatusMessage';
 
 type LoadState = 'idle' | 'loading' | 'success' | 'error';
-type RepurchaseView = 'brand' | 'product';
 type RatioView = 'category' | 'brand';
-type HistoryView = 'finished' | 'discarded';
-
-type RepurchaseChartItem = {
-  id: string;
-  label: string;
-  value: number;
-  detail: string;
-};
 
 type RatioChartItem = {
   id: string;
@@ -42,8 +32,8 @@ type RatioChartItem = {
 
 const CHART_COLORS = ['#d8a3b8', '#8a72c7', '#cfe0d0', '#f8edd1', '#eadff9', '#f1dfd8'];
 
-function getMaxValue(items: Array<{ value: number }>) {
-  return Math.max(1, ...items.map((item) => item.value));
+function getMaxValue(values: number[]) {
+  return Math.max(1, ...values);
 }
 
 function getTotalUnitCount(items: RatioChartItem[]) {
@@ -51,61 +41,15 @@ function getTotalUnitCount(items: RatioChartItem[]) {
 }
 
 function getPercent(value: number, total: number) {
-  if (total <= 0) {
-    return 0;
-  }
-  return Math.round((value / total) * 100);
+  return total <= 0 ? 0 : Math.round((value / total) * 100);
 }
 
-function formatProductName(product: RepurchaseProduct) {
-  return [product.brand, product.productName].filter(Boolean).join(' ');
+function formatMonth(value: string) {
+  return value.replace('-', '.');
 }
 
-function formatHistoryProductName(product: StatusChangedProductUnit) {
-  const baseName = [product.brand, product.productName].filter(Boolean).join(' ');
-  return product.shadeName ? `${baseName}(${product.shadeName})` : baseName;
-}
-
-function formatDate(value: string | null) {
-  if (!value) {
-    return '기록 없음';
-  }
-
-  return value.slice(0, 10).replace(/-/g, '.');
-}
-
-function toRepurchaseBrandItems(products: RepurchaseProduct[]): RepurchaseChartItem[] {
-  const grouped = new Map<string, { productCount: number; unitCount: number; registrationCount: number }>();
-
-  products.forEach((product) => {
-    const brand = product.brand || '브랜드 미입력';
-    const current = grouped.get(brand) ?? { productCount: 0, unitCount: 0, registrationCount: 0 };
-    grouped.set(brand, {
-      productCount: current.productCount + 1,
-      unitCount: current.unitCount + product.unitCount,
-      registrationCount: current.registrationCount + product.registeredDateCount,
-    });
-  });
-
-  return Array.from(grouped.entries())
-    .map(([brand, value]) => ({
-      id: brand,
-      label: brand,
-      value: value.registrationCount,
-      detail: `${value.productCount}개 제품 · ${value.unitCount}개 보유`,
-    }))
-    .sort((first, second) => second.value - first.value);
-}
-
-function toRepurchaseProductItems(products: RepurchaseProduct[]): RepurchaseChartItem[] {
-  return products
-    .map((product) => ({
-      id: String(product.productId),
-      label: formatProductName(product),
-      value: product.registeredDateCount,
-      detail: `${product.unitCount}개 보유 · ${product.registeredDateCount}회 등록`,
-    }))
-    .sort((first, second) => second.value - first.value);
+function formatRate(value: number) {
+  return `${value.toLocaleString('ko-KR', { maximumFractionDigits: 1 })}%`;
 }
 
 function toCategoryRatioItems(categories: CategoryStatistics[]): RatioChartItem[] {
@@ -146,46 +90,36 @@ function buildDonutGradient(items: RatioChartItem[]) {
 }
 
 export function StatisticsPage() {
+  const navigate = useNavigate();
+  const productUsageSectionRef = useRef<HTMLElement>(null);
   const [brands, setBrands] = useState<BrandStatistics[]>([]);
   const [categories, setCategories] = useState<CategoryStatistics[]>([]);
-  const [finished, setFinished] = useState<StatusStatistics | null>(null);
-  const [discarded, setDiscarded] = useState<StatusStatistics | null>(null);
-  const [finishedProducts, setFinishedProducts] = useState<StatusChangedProductUnit[]>([]);
-  const [discardedProducts, setDiscardedProducts] = useState<StatusChangedProductUnit[]>([]);
-  const [repurchases, setRepurchases] = useState<RepurchaseStatistics | null>(null);
-  const [repurchaseView, setRepurchaseView] = useState<RepurchaseView>('brand');
+  const [categoryUsageResults, setCategoryUsageResults] = useState<CategoryUsageResult[]>([]);
+  const [monthlyUsageResults, setMonthlyUsageResults] = useState<MonthlyUsageResult[]>([]);
+  const [summary, setSummary] = useState<StatisticsSummary | null>(null);
+  const [productUsageResults, setProductUsageResults] = useState<ProductUsageResult[]>([]);
   const [ratioView, setRatioView] = useState<RatioView>('category');
-  const [historyView, setHistoryView] = useState<HistoryView>('finished');
   const [loadState, setLoadState] = useState<LoadState>('idle');
   const [errorMessage, setErrorMessage] = useState('');
 
   useEffect(() => {
     setLoadState('loading');
+    setErrorMessage('');
     Promise.all([
+      getStatisticsSummary(),
       getBrandStatistics(),
       getCategoryStatistics(),
-      getFinishedStatistics(),
-      getDiscardedStatistics(),
-      getRepurchaseStatistics(),
-      getFinishedProducts(),
-      getDiscardedProducts(),
+      getProductUsageResults(),
+      getMonthlyUsageResults(),
+      getCategoryUsageResults(),
     ])
-      .then(([
-        brandData,
-        categoryData,
-        finishedData,
-        discardedData,
-        repurchaseData,
-        finishedProductData,
-        discardedProductData,
-      ]) => {
+      .then(([summaryData, brandData, categoryData, productUsageData, monthlyData, categoryUsageData]) => {
+        setSummary(summaryData);
         setBrands(brandData);
         setCategories(categoryData);
-        setFinished(finishedData);
-        setDiscarded(discardedData);
-        setRepurchases(repurchaseData);
-        setFinishedProducts(finishedProductData);
-        setDiscardedProducts(discardedProductData);
+        setProductUsageResults(productUsageData);
+        setMonthlyUsageResults(monthlyData);
+        setCategoryUsageResults(categoryUsageData);
         setLoadState('success');
       })
       .catch((error: unknown) => {
@@ -194,26 +128,22 @@ export function StatisticsPage() {
       });
   }, []);
 
-  const repurchaseItems = useMemo(() => {
-    const products = repurchases?.products ?? [];
-    return repurchaseView === 'brand' ? toRepurchaseBrandItems(products) : toRepurchaseProductItems(products);
-  }, [repurchaseView, repurchases]);
-
-  const ratioItems = useMemo(() => {
-    return ratioView === 'category' ? toCategoryRatioItems(categories) : toBrandRatioItems(brands);
-  }, [brands, categories, ratioView]);
-
-  const maxRepurchaseValue = getMaxValue(repurchaseItems);
+  const ratioItems = useMemo(
+    () => (ratioView === 'category' ? toCategoryRatioItems(categories) : toBrandRatioItems(brands)),
+    [brands, categories, ratioView],
+  );
   const totalRatioUnitCount = getTotalUnitCount(ratioItems);
   const donutStyle = { '--statistics-donut': buildDonutGradient(ratioItems) } as CSSProperties;
-  const historyItems = historyView === 'finished' ? finishedProducts : discardedProducts;
-  const historyDateLabel = historyView === 'finished' ? '사용완료일' : '폐기일';
-  const historyStatusLabel = historyView === 'finished' ? '사용완료' : '폐기';
+  const monthlyMax = getMaxValue(monthlyUsageResults.flatMap((item) => [item.finishedCount, item.discardedCount]));
+  const hasMonthlyResults = monthlyUsageResults.some((item) => item.finishedCount > 0 || item.discardedCount > 0);
+  function showProductUsageResults() {
+    productUsageSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
 
   return (
     <main className="page statistics-page">
       <PageTitle
-        description="보유 제품의 사용 흐름, 재구매 경향, 브랜드와 카테고리 비율을 한눈에 확인합니다."
+        description="사용 결과와 현재 보유 비율을 한눈에 확인하세요."
         eyebrow="Statistics"
         title="통계"
       />
@@ -224,65 +154,58 @@ export function StatisticsPage() {
       {loadState === 'success' && (
         <>
           <section className="dashboard-metric-grid statistics-metric-grid" aria-label="통계 주요 지표">
-            <MetricCard hint="보유 제품 기준" label="사용완료" tone="blush" value={finished?.unitCount ?? 0} />
-            <MetricCard hint="보유 제품 기준" label="폐기" tone="danger" value={discarded?.unitCount ?? 0} />
-            <MetricCard
-              hint="다시 등록한 제품"
-              label="재구매 제품"
-              tone="lavender"
-              value={repurchases?.repurchaseProductCount ?? 0}
-            />
+            <button
+              aria-label={`사용완료 제품 ${summary?.finishedUnitCount ?? 0}개 보기`}
+              className="statistics-metric-action"
+              type="button"
+              onClick={() => navigate('/products?tab=finished')}
+            >
+              <MetricCard hint="끝까지 사용한 보유 제품" label="사용완료" tone="blush" value={summary?.finishedUnitCount ?? 0} />
+            </button>
+            <button
+              aria-label={`폐기 제품 ${summary?.discardedUnitCount ?? 0}개 보기`}
+              className="statistics-metric-action"
+              type="button"
+              onClick={() => navigate('/products?tab=discarded')}
+            >
+              <MetricCard hint="폐기 처리한 보유 제품" label="폐기" tone="danger" value={summary?.discardedUnitCount ?? 0} />
+            </button>
+            <button
+              aria-label="재구매 현황으로 이동"
+              className="statistics-metric-action"
+              type="button"
+              onClick={showProductUsageResults}
+            >
+              <MetricCard
+                hint={(summary?.repurchasedProductCount ?? 0) > 0 ? '별도로 다시 구매한 제품이에요.' : '아직 재구매 제품이 없어요.'}
+                label="재구매 제품"
+                tone="lavender"
+                value={summary?.repurchasedProductCount ?? 0}
+              />
+            </button>
           </section>
 
           <section className="statistics-dashboard-grid">
-            <article className="statistics-panel statistics-visual-card">
+            <article className="statistics-panel statistics-visual-card" id="product-usage-results" ref={productUsageSectionRef} tabIndex={-1}>
               <div className="section-title-row">
                 <div>
-                  <h2>재구매 현황</h2>
-                  <p>다시 등록한 제품 흐름을 브랜드와 제품 기준으로 봅니다.</p>
-                </div>
-                <div className="statistics-segmented-control" aria-label="재구매 현황 보기 방식">
-                  <button
-                    className={repurchaseView === 'brand' ? 'is-active' : ''}
-                    type="button"
-                    onClick={() => setRepurchaseView('brand')}
-                  >
-                    브랜드별
-                  </button>
-                  <button
-                    className={repurchaseView === 'product' ? 'is-active' : ''}
-                    type="button"
-                    onClick={() => setRepurchaseView('product')}
-                  >
-                    제품별
-                  </button>
+                  <h2>제품별 사용 결과</h2>
+                  <p>어떤 제품을 실제로 많이 사용하고 끝까지 썼는지 확인해요.</p>
                 </div>
               </div>
-
-              {repurchaseItems.length === 0 ? (
+              {productUsageResults.length === 0 ? (
                 <EmptyState
                   className="dashboard-empty-state"
-                  description="같은 제품을 다른 날 다시 등록하면 이곳에 표시됩니다."
-                  title="재구매 현황이 없습니다."
+                  description="제품을 등록하고 사용 결과가 쌓이면 이곳에서 확인할 수 있어요."
+                  title="표시할 제품별 사용 결과가 없습니다."
                 />
               ) : (
-                <div className="statistics-column-chart">
-                  {repurchaseItems.map((item, index) => (
-                    <div className="statistics-column-chart__item" key={item.id}>
-                      <div className="statistics-column-chart__bar-wrap">
-                        <span
-                          className="statistics-column-chart__bar"
-                          style={
-                            {
-                              '--bar-height': `${Math.max(18, (item.value / maxRepurchaseValue) * 190)}px`,
-                              '--bar-color': CHART_COLORS[index % CHART_COLORS.length],
-                            } as CSSProperties
-                          }
-                        />
-                      </div>
-                      <strong>{item.label}</strong>
-                      <small>{item.detail}</small>
-                    </div>
+                <div className="statistics-product-usage-list">
+                  {productUsageResults.map((item) => (
+                    <article className="statistics-product-usage-row" key={item.productId}>
+                      <strong>{[item.brand, item.productName, item.shadeName].filter(Boolean).join(' ')}</strong>
+                      <span>전체 등록 {item.totalRegisteredCount}개 · 현재 보유 {item.currentHeldCount}개 · 사용완료 {item.finishedCount}개 · 폐기 {item.discardedCount}개 · 사용율 {item.usageRate === null ? '기록 없음' : formatRate(item.usageRate)}{item.isRepurchaseProduct ? ' · 재구매 제품' : ''}</span>
+                    </article>
                   ))}
                 </div>
               )}
@@ -291,10 +214,10 @@ export function StatisticsPage() {
             <article className="statistics-panel statistics-visual-card">
               <div className="section-title-row">
                 <div>
-                  <h2>보유 비율</h2>
-                  <p>보유 제품 기준으로 어느 쪽에 많이 쌓여 있는지 확인합니다.</p>
+                  <h2>현재 보유 비율</h2>
+                  <p>미개봉과 사용 중인 보유 제품만 기준으로 구성합니다.</p>
                 </div>
-                <div className="statistics-segmented-control" aria-label="보유 비율 보기 방식">
+                <div className="statistics-segmented-control" aria-label="현재 보유 비율 보기 방식">
                   <button
                     className={ratioView === 'category' ? 'is-active' : ''}
                     type="button"
@@ -313,11 +236,7 @@ export function StatisticsPage() {
               </div>
 
               {ratioItems.length === 0 ? (
-                <EmptyState
-                  className="dashboard-empty-state"
-                  description="제품을 등록하면 보유 비율이 표시됩니다."
-                  title="보유 비율이 없습니다."
-                />
+                <EmptyState className="dashboard-empty-state" description="보유 제품을 등록하면 비율을 확인할 수 있습니다." title="현재 보유 제품이 없습니다." />
               ) : (
                 <div className="statistics-ratio-layout">
                   <div className="statistics-donut" style={donutStyle}>
@@ -335,7 +254,7 @@ export function StatisticsPage() {
                         </span>
                         <span className="statistics-ratio-row__meta">
                           <strong>{getPercent(item.unitCount, totalRatioUnitCount)}%</strong>
-                          <small>· 제품 {item.productCount}개</small>
+                          <small>· 보유 제품 {item.unitCount}개</small>
                         </span>
                       </div>
                     ))}
@@ -345,94 +264,75 @@ export function StatisticsPage() {
             </article>
           </section>
 
-          <section className="statistics-panel statistics-history-card">
-            <div className="section-title-row">
-              <div>
-                <h2>완료/폐기 기록</h2>
-                <p>전체 기간 기준으로 사용완료와 폐기 흐름을 확인합니다.</p>
-              </div>
-              <div className="statistics-segmented-control" aria-label="완료/폐기 기록 보기 방식">
-                <button
-                  className={historyView === 'finished' ? 'is-active' : ''}
-                  type="button"
-                  onClick={() => setHistoryView('finished')}
-                >
-                  사용완료
-                </button>
-                <button
-                  className={historyView === 'discarded' ? 'is-active' : ''}
-                  type="button"
-                  onClick={() => setHistoryView('discarded')}
-                >
-                  폐기
-                </button>
-              </div>
-            </div>
-            <div className="statistics-history-layout">
-              <div className="statistics-history-summary">
+          <section className="statistics-results-grid" aria-label="사용 결과 통계">
+            <article className="statistics-panel statistics-result-panel">
+              <div className="section-title-row">
                 <div>
-                  <span>사용완료</span>
-                  <strong>{finished?.unitCount ?? 0}</strong>
-                  <small>끝까지 사용한 보유 제품</small>
+                  <h2>월별 사용 결과</h2>
+                  <p>최근 6개월의 사용완료와 폐기 흐름을 비교합니다.</p>
                 </div>
-                <div>
-                  <span>폐기</span>
-                  <strong>{discarded?.unitCount ?? 0}</strong>
-                  <small>폐기 처리한 보유 제품</small>
+                <div className="statistics-chart-legend" aria-label="월별 사용 결과 범례">
+                  <span><i className="is-finished" />사용완료</span>
+                  <span><i className="is-discarded" />폐기</span>
                 </div>
               </div>
-              {historyItems.length === 0 ? (
-                <EmptyState
-                  className="dashboard-empty-state statistics-history-empty"
-                  description={
-                    historyView === 'finished'
-                      ? '사용완료 처리한 제품이 생기면 이곳에 표시됩니다.'
-                      : '폐기 처리한 제품이 생기면 이곳에 표시됩니다.'
-                  }
-                  title={historyView === 'finished' ? '사용완료 기록이 없습니다.' : '폐기 기록이 없습니다.'}
-                />
-              ) : (
-                <div className="statistics-history-list">
-                  {historyItems.map((item) => (
-                    <article className="statistics-history-item" key={item.productUnitId}>
-                      <ProductImage alt={item.productName} imageUrl={item.imageUrl} />
-                      <div className="statistics-history-item__body">
-                        <div className="statistics-history-item__title-row">
-                          <div>
-                            <h3>{formatHistoryProductName(item)}</h3>
-                          </div>
-                        </div>
-                        <dl className="statistics-history-meta">
-                          <div>
-                            <dt>등록일</dt>
-                            <dd>{formatDate(item.registeredDate)}</dd>
-                          </div>
-                          <div>
-                            <dt>사용시작일</dt>
-                            <dd>{formatDate(item.openedDate)}</dd>
-                          </div>
-                          <div>
-                            <dt>{historyDateLabel}</dt>
-                            <dd>{formatDate(item.statusChangedDate)}</dd>
-                          </div>
-                          <div>
-                            <dt>유통기한</dt>
-                            <dd>{formatDate(item.expirationDate)}</dd>
-                          </div>
-                        </dl>
-                        {historyView === 'discarded' && (
-                          <p className="statistics-history-item__discard-reason">
-                            <span>폐기사유</span>
-                            {item.discardReason || '기록 없음'}
-                          </p>
-                        )}
+              {hasMonthlyResults ? (
+                <div className="statistics-monthly-chart">
+                  {monthlyUsageResults.map((item) => (
+                    <article
+                      className="statistics-monthly-chart__item"
+                      key={item.month}
+                      title={`${formatMonth(item.month)}: 사용완료 ${item.finishedCount}개, 폐기 ${item.discardedCount}개`}
+                    >
+                      <div className="statistics-monthly-chart__bars">
+                        <span
+                          aria-label={`사용완료 ${item.finishedCount}개`}
+                          className="is-finished"
+                          style={{ '--bar-height': `${Math.max(8, (item.finishedCount / monthlyMax) * 156)}px` } as CSSProperties}
+                        />
+                        <span
+                          aria-label={`폐기 ${item.discardedCount}개`}
+                          className="is-discarded"
+                          style={{ '--bar-height': `${Math.max(8, (item.discardedCount / monthlyMax) * 156)}px` } as CSSProperties}
+                        />
                       </div>
-                      <strong className="statistics-history-item__status">{historyStatusLabel}</strong>
+                      <strong>{formatMonth(item.month)}</strong>
+                      <small>완료 {item.finishedCount} · 폐기 {item.discardedCount}</small>
                     </article>
                   ))}
                 </div>
+              ) : (
+                <EmptyState className="dashboard-empty-state" description="상태가 변경된 날짜가 있는 기록만 월별 결과에 포함합니다." title="최근 6개월간 사용완료·폐기 기록이 없습니다." />
               )}
-            </div>
+            </article>
+
+            <article className="statistics-panel statistics-result-panel">
+              <div className="section-title-row">
+                <div>
+                  <h2>카테고리별 사용 결과</h2>
+                  <p>사용완료와 폐기를 함께 비교해 폐기율을 확인합니다.</p>
+                </div>
+              </div>
+              {categoryUsageResults.length > 0 ? (
+                <div className="statistics-category-results">
+                  {categoryUsageResults.map((item) => (
+                    <article className="statistics-category-result" key={item.categoryId} title={`${item.categoryName}: 사용완료 ${item.finishedCount}개, 폐기 ${item.discardedCount}개, 사용율 ${item.usageRate === null ? '기록 없음' : formatRate(item.usageRate)}`}>
+                      <div className="statistics-category-result__heading">
+                        <strong>{item.categoryName}</strong>
+                        <span>사용율 {item.usageRate === null ? '기록 없음' : formatRate(item.usageRate)}</span>
+                      </div>
+                      <div className="statistics-category-result__bar" aria-label={`${item.categoryName} 사용완료 ${item.finishedCount}개, 폐기 ${item.discardedCount}개`}>
+                        <span className="is-finished" style={{ width: `${(item.finishedCount / item.resultCount) * 100}%` }} />
+                        <span className="is-discarded" style={{ width: `${(item.discardedCount / item.resultCount) * 100}%` }} />
+                      </div>
+                      <small>사용완료 {item.finishedCount} · 폐기 {item.discardedCount}</small>
+                    </article>
+                  ))}
+                </div>
+              ) : (
+                <EmptyState className="dashboard-empty-state" description="사용완료 또는 폐기 처리한 제품이 생기면 카테고리별 결과가 표시됩니다." title="카테고리별 사용 결과가 없습니다." />
+              )}
+            </article>
           </section>
         </>
       )}

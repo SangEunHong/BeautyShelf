@@ -1,5 +1,5 @@
 import { NotificationItem } from './notificationApi';
-import { ProductSummary, UsageStatus } from './productApi';
+import { EffectiveDeadlineBasis, ProductSummary, UsageStatus } from './productApi';
 import { getApi } from './client';
 
 export type DashboardPriorityProductUnit = {
@@ -14,6 +14,7 @@ export type DashboardPriorityProductUnit = {
   recommendedUseByDate: string;
   expirationDate: string;
   openedExpirationDate: string | null;
+  effectiveDeadlineBasis: EffectiveDeadlineBasis;
   dDay: number;
   usageStatus: UsageStatus;
 };

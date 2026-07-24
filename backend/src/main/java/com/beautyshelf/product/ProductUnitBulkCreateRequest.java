@@ -11,6 +11,7 @@ public record ProductUnitBulkCreateRequest(
     UsageStatus usageStatus,
     LocalDate openedDate,
     String storageLocation,
-    String memo
+    String memo,
+    Boolean countsAsRepurchase
 ) {
 }

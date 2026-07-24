@@ -51,15 +51,26 @@ public class NotificationServiceTest {
         int createdCount = notificationService.generateNotifications(baseDate);
 
         ArgumentCaptor<Notification> captor = ArgumentCaptor.forClass(Notification.class);
-        verify(notificationRepository, org.mockito.Mockito.times(3)).save(captor.capture());
-        assertThat(createdCount).isEqualTo(3);
+        verify(notificationRepository, org.mockito.Mockito.times(6)).saveAndFlush(captor.capture());
+        assertThat(createdCount).isEqualTo(6);
         assertThat(captor.getAllValues())
             .extracting(Notification::getNotificationType)
             .containsExactlyInAnyOrder(
+                NotificationType.D_90,
+                NotificationType.D_60,
                 NotificationType.D_30,
                 NotificationType.D_7,
-                NotificationType.D_DAY
+                NotificationType.D_DAY,
+                NotificationType.EXPIRED
             );
+        Notification d30Notification = captor.getAllValues().stream()
+            .filter(notification -> notification.getNotificationType() == NotificationType.D_30)
+            .findFirst()
+            .orElseThrow();
+        assertThat(d30Notification.getTitle()).isEqualTo("\uAD8C\uC7A5 \uC0AC\uC6A9\uC77C\uAE4C\uC9C0 30\uC77C \uB0A8\uC558\uC5B4\uC694");
+        assertThat(d30Notification.getMessage()).isEqualTo(
+            "Test Product\uC758 \uAD8C\uC7A5 \uC0AC\uC6A9\uC77C\uC740 2026-07-30\uC785\uB2C8\uB2E4."
+        );
     }
 
     @Test
@@ -77,7 +88,7 @@ public class NotificationServiceTest {
         int createdCount = notificationService.generateNotifications(baseDate);
 
         assertThat(createdCount).isZero();
-        verify(notificationRepository, never()).save(any(Notification.class));
+        verify(notificationRepository, never()).saveAndFlush(any(Notification.class));
     }
 
     private ProductUnit unit(Long id, LocalDate expirationDate) {

@@ -57,6 +57,10 @@ public class Notification {
     @Column(name = "read_at")
     private LocalDateTime readAt;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "usage_deadline_decision", length = 40)
+    private UsageDeadlineDecision usageDeadlineDecision;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
@@ -122,6 +126,10 @@ public class Notification {
         return readAt;
     }
 
+    public UsageDeadlineDecision getUsageDeadlineDecision() {
+        return usageDeadlineDecision;
+    }
+
     public LocalDateTime getCreatedAt() {
         return createdAt;
     }
@@ -133,6 +141,11 @@ public class Notification {
 
         read = true;
         readAt = LocalDateTime.now();
+    }
+
+    public void recordUsageDeadlineDecision(UsageDeadlineDecision decision) {
+        usageDeadlineDecision = decision;
+        markAsRead();
     }
 
     @PrePersist

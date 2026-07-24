@@ -5,7 +5,8 @@ export type UsageStatus = 'UNOPENED' | 'IN_USE' | 'FINISHED' | 'DISCARDED';
 export type DateStatus = 'SAFE' | 'EXPIRING' | 'EXPIRED';
 export type ProductStatusFilter = UsageStatus | 'EXPIRING' | 'EXPIRED';
 export type ProductImageSourceType = 'NAVER' | 'DIRECT';
-
+export type EffectiveDeadlineBasis = 'EXPIRATION_DATE' | 'OPENED_EXPIRATION_DATE';
+export type UsageDeadlinePolicy = 'RECOMMENDED_DATE' | 'EXPIRATION_DATE';
 export type ProductUnitRequest = {
   expirationDate: string;
   usageStatus?: UsageStatus | null;
@@ -16,6 +17,7 @@ export type ProductUnitRequest = {
 
 export type ProductUnitBulkCreateRequest = ProductUnitRequest & {
   quantity: number;
+  countsAsRepurchase?: boolean;
 };
 
 export type ProductCreateRequest = {
@@ -49,9 +51,12 @@ export type ProductUnit = {
   openedDate: string | null;
   openedExpirationDate: string | null;
   recommendedUseByDate: string;
+  effectiveDeadlineBasis: EffectiveDeadlineBasis;
+  usageDeadlinePolicy: UsageDeadlinePolicy;
   dDay: number;
   dateStatus: DateStatus;
   usageStatus: UsageStatus;
+  isExplicitRepurchase: boolean;
   storageLocation: string | null;
   memo: string | null;
   createdAt: string;
@@ -82,8 +87,14 @@ export type ProductSummary = {
   nearestUsageStatus: UsageStatus | null;
   nearestExpirationDate: string | null;
   nearestOpenedExpirationDate: string | null;
+  nearestEffectiveDeadlineBasis: EffectiveDeadlineBasis | null;
   multipleOwned: boolean;
-  repurchase: boolean;
+  totalRegisteredCount: number;
+  currentHeldCount: number;
+  finishedCount: number;
+  discardedCount: number;
+  usageRate: number | null;
+  isRepurchaseProduct: boolean;
   createdAt: string;
   updatedAt: string;
 };

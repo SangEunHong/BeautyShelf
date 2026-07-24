@@ -2,6 +2,7 @@ package com.beautyshelf.auth.kakao;
 
 import com.beautyshelf.auth.LoginResponse;
 import com.beautyshelf.security.JwtTokenProvider;
+import com.beautyshelf.security.AccountStatusPolicy;
 import com.beautyshelf.social.SocialAccount;
 import com.beautyshelf.social.SocialAccountRepository;
 import com.beautyshelf.social.SocialProvider;
@@ -9,6 +10,7 @@ import com.beautyshelf.user.LoginType;
 import com.beautyshelf.user.User;
 import com.beautyshelf.user.UserRepository;
 import com.beautyshelf.user.UserResponse;
+import com.beautyshelf.withdrawal.AccountRejoinCooldownService;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
@@ -30,6 +32,7 @@ public class KakaoAuthService {
     private final String restApiKey;
     private final String redirectUri;
     private final String authBaseUrl;
+    private final AccountRejoinCooldownService cooldownService;
 
     public KakaoAuthService(
         KakaoOAuthClient kakaoOAuthClient,
@@ -39,7 +42,8 @@ public class KakaoAuthService {
         JwtTokenProvider jwtTokenProvider,
         @Value("${app.kakao.rest-api-key}") String restApiKey,
         @Value("${app.kakao.redirect-uri}") String redirectUri,
-        @Value("${app.kakao.auth-base-url}") String authBaseUrl
+        @Value("${app.kakao.auth-base-url}") String authBaseUrl,
+        AccountRejoinCooldownService cooldownService
     ) {
         this.kakaoOAuthClient = kakaoOAuthClient;
         this.socialAccountRepository = socialAccountRepository;
@@ -49,6 +53,7 @@ public class KakaoAuthService {
         this.restApiKey = restApiKey;
         this.redirectUri = redirectUri;
         this.authBaseUrl = authBaseUrl;
+        this.cooldownService = cooldownService;
     }
 
     public KakaoLoginUrlResponse getLoginUrl() {
@@ -83,11 +88,13 @@ public class KakaoAuthService {
 
         User user = userRepository.findById(userId)
             .orElseThrow(() -> new BadCredentialsException("Authenticated user was not found."));
+        AccountStatusPolicy.requireActive(user);
         KakaoUserInfo kakaoUserInfo = getKakaoUserInfo(code);
         socialAccountRepository.findByProviderAndProviderUserId(SocialProvider.KAKAO, kakaoUserInfo.providerUserId())
             .ifPresent(account -> {
                 throw new IllegalArgumentException("This Kakao account is already linked to another user.");
             });
+        cooldownService.assertKakaoRegistrationAllowed(kakaoUserInfo.providerUserId(), kakaoUserInfo.email());
 
         SocialAccount socialAccount = socialAccountRepository.save(new SocialAccount(
             user,
@@ -126,9 +133,14 @@ public class KakaoAuthService {
 
     private SocialAccount createSocialAccount(KakaoUserInfo kakaoUserInfo) {
         String email = normalizeEmail(kakaoUserInfo.email());
-        User user = StringUtils.hasText(email)
-            ? userRepository.findByEmail(email).orElseGet(() -> createKakaoUser(kakaoUserInfo, email))
-            : createKakaoUser(kakaoUserInfo, "kakao-" + kakaoUserInfo.providerUserId() + "@kakao.local");
+        cooldownService.assertKakaoRegistrationAllowed(kakaoUserInfo.providerUserId(), email);
+        String accountEmail = StringUtils.hasText(email)
+            ? email
+            : "kakao-" + kakaoUserInfo.providerUserId() + "@kakao.local";
+        User user = userRepository.findByEmail(accountEmail)
+            .orElseGet(() -> createKakaoUser(kakaoUserInfo, accountEmail));
+
+        AccountStatusPolicy.requireActive(user);
 
         return socialAccountRepository.save(new SocialAccount(
             user,
@@ -149,6 +161,7 @@ public class KakaoAuthService {
     }
 
     private LoginResponse createLoginResponse(User user) {
+        AccountStatusPolicy.requireActive(user);
         String accessToken = jwtTokenProvider.createToken(user.getId(), user.getEmail());
         return new LoginResponse(accessToken, "Bearer", UserResponse.from(user));
     }

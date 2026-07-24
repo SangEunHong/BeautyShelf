@@ -1,15 +1,19 @@
-import type { UsageStatus } from '../api/productApi';
+import type { EffectiveDeadlineBasis, UsageStatus } from '../api/productApi';
 
 export type DeadlineSource = {
   usageStatus?: UsageStatus | null;
   expirationDate?: string | null;
   openedExpirationDate?: string | null;
+  recommendedUseByDate?: string | null;
+  effectiveDeadlineBasis?: EffectiveDeadlineBasis | null;
 };
 
 export type DeadlineBasis = {
   targetDate: string;
-  label: '유통기한' | '개봉 후 사용기한' | '개봉 후 사용기한 · 유통기한';
+  label: string;
 };
+
+export type DdayTone = 'neutral' | 'safe' | 'attention' | 'warning' | 'urgent' | 'danger' | 'expired';
 
 function toEpochDay(date: string) {
   const [year, month, day] = date.split('-').map(Number);
@@ -17,18 +21,26 @@ function toEpochDay(date: string) {
 }
 
 export function formatDDay(targetDate: string | null | undefined) {
-  if (!targetDate) {
-    return '-';
-  }
-
+  if (!targetDate) return '-';
   const now = new Date();
   const today = Math.floor(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / 86_400_000);
-  const remainingDays = toEpochDay(targetDate) - today;
+  return formatDdayValue(toEpochDay(targetDate) - today);
+}
 
-  if (remainingDays === 0) {
-    return 'D-Day';
-  }
-  return remainingDays > 0 ? `D-${remainingDays}` : `D+${Math.abs(remainingDays)}`;
+export function formatDdayValue(dDay: number | null | undefined) {
+  if (dDay === null || dDay === undefined) return '-';
+  if (dDay === 0) return 'D-Day';
+  return dDay > 0 ? `D-${dDay}` : `D+${Math.abs(dDay)}`;
+}
+
+export function getDdayTone(dDay: number | null | undefined): DdayTone {
+  if (dDay === null || dDay === undefined) return 'neutral';
+  if (dDay < 0) return 'expired';
+  if (dDay <= 1) return 'danger';
+  if (dDay <= 7) return 'urgent';
+  if (dDay <= 30) return 'warning';
+  if (dDay <= 60) return 'attention';
+  return 'safe';
 }
 
 export function formatDeadlineDate(date: string | null | undefined) {
@@ -36,21 +48,20 @@ export function formatDeadlineDate(date: string | null | undefined) {
 }
 
 export function resolveDeadlineBasis(source: DeadlineSource): DeadlineBasis | null {
-  const { expirationDate, openedExpirationDate, usageStatus } = source;
+  const { usageStatus, recommendedUseByDate, effectiveDeadlineBasis, expirationDate, openedExpirationDate } = source;
+  if (usageStatus === 'FINISHED' || usageStatus === 'DISCARDED') return null;
 
-  if (usageStatus === 'FINISHED' || usageStatus === 'DISCARDED' || !expirationDate) {
-    return null;
+  if (recommendedUseByDate && effectiveDeadlineBasis) {
+    return {
+      targetDate: recommendedUseByDate,
+      label: effectiveDeadlineBasis === 'OPENED_EXPIRATION_DATE'
+        ? '개봉 후 사용기한'
+        : '유통기한',
+    };
   }
-
-  if (usageStatus !== 'IN_USE' || !openedExpirationDate) {
-    return { targetDate: expirationDate, label: '유통기한' };
+  if (!expirationDate) return null;
+  if (usageStatus === 'IN_USE' && openedExpirationDate && openedExpirationDate < expirationDate) {
+    return { targetDate: openedExpirationDate, label: '개봉 후 사용기한' };
   }
-
-  if (openedExpirationDate === expirationDate) {
-    return { targetDate: expirationDate, label: '개봉 후 사용기한 · 유통기한' };
-  }
-
-  return openedExpirationDate < expirationDate
-    ? { targetDate: openedExpirationDate, label: '개봉 후 사용기한' }
-    : { targetDate: expirationDate, label: '유통기한' };
+  return { targetDate: expirationDate, label: '유통기한' };
 }

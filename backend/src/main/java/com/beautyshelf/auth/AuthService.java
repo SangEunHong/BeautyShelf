@@ -1,12 +1,14 @@
 package com.beautyshelf.auth;
 
 import com.beautyshelf.security.JwtTokenProvider;
+import com.beautyshelf.security.AccountStatusPolicy;
 import com.beautyshelf.auth.email.EmailVerificationCode;
 import com.beautyshelf.auth.email.EmailVerificationService;
 import com.beautyshelf.user.LoginType;
 import com.beautyshelf.user.User;
 import com.beautyshelf.user.UserRepository;
 import com.beautyshelf.user.UserResponse;
+import com.beautyshelf.withdrawal.AccountRejoinCooldownService;
 import java.time.LocalDateTime;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -20,17 +22,20 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtTokenProvider jwtTokenProvider;
     private final EmailVerificationService emailVerificationService;
+    private final AccountRejoinCooldownService cooldownService;
 
     public AuthService(
         UserRepository userRepository,
         PasswordEncoder passwordEncoder,
         JwtTokenProvider jwtTokenProvider,
-        EmailVerificationService emailVerificationService
+        EmailVerificationService emailVerificationService,
+        AccountRejoinCooldownService cooldownService
     ) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtTokenProvider = jwtTokenProvider;
         this.emailVerificationService = emailVerificationService;
+        this.cooldownService = cooldownService;
     }
 
     @Transactional
@@ -38,6 +43,7 @@ public class AuthService {
         validateRequiredAgreements(request);
 
         String email = request.email().trim().toLowerCase();
+        cooldownService.assertEmailRegistrationAllowed(email);
         if (userRepository.existsByEmail(email)) {
             throw new DuplicateEmailException(email);
         }
@@ -98,6 +104,8 @@ public class AuthService {
         if (!passwordEncoder.matches(request.password(), user.getPassword())) {
             throw new BadCredentialsException("Invalid email or password.");
         }
+
+        AccountStatusPolicy.requireActive(user);
 
         String accessToken = jwtTokenProvider.createToken(user.getId(), user.getEmail());
         return new LoginResponse(accessToken, "Bearer", UserResponse.from(user));

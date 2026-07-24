@@ -13,6 +13,7 @@ import com.beautyshelf.auth.email.EmailVerificationException;
 import com.beautyshelf.auth.email.EmailVerificationSendRequest;
 import com.beautyshelf.auth.email.EmailVerificationService;
 import com.beautyshelf.user.UserRepository;
+import com.beautyshelf.withdrawal.AccountRejoinCooldownService;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
@@ -26,11 +27,13 @@ class EmailVerificationServiceTest {
     @SuppressWarnings("unchecked")
     private final ObjectProvider<JavaMailSender> mailSenderProvider = mock(ObjectProvider.class);
     private final Environment environment = mock(Environment.class);
+    private final AccountRejoinCooldownService cooldownService = mock(AccountRejoinCooldownService.class);
     private final EmailVerificationService service = new EmailVerificationService(
         codeRepository,
         userRepository,
         mailSenderProvider,
         environment,
+        cooldownService,
         "",
         "no-reply@beautyshelf.local",
         "BeautyShelf",

@@ -3,7 +3,6 @@ import type { LoginType } from './authApi';
 
 export type NotificationSetting = {
   expiryAlertEnabled: boolean;
-  expiryAlertDays: number;
   alertTime: string;
   expiredAlertEnabled: boolean;
   chatbotAlertEnabled: boolean;
@@ -39,6 +38,11 @@ export type UpdatePasswordRequest = {
   newPasswordConfirm: string;
 };
 
+export type WithdrawalRequest = {
+  confirmation: string;
+  currentPassword?: string;
+};
+
 export function getUserProfile() {
   return getApi<UserProfile>('/api/users/me/profile');
 }
@@ -61,4 +65,10 @@ export function verifyCurrentPassword(request: VerifyCurrentPasswordRequest) {
 
 export function updatePassword(request: UpdatePasswordRequest) {
   return patchApi<void, UpdatePasswordRequest>('/api/users/me/password', request);
+}
+
+export function withdrawAccount(request: WithdrawalRequest) {
+  return postApi<void, WithdrawalRequest>('/api/users/me/withdrawal', request, {
+    skipUnauthorizedRedirect: true,
+  });
 }

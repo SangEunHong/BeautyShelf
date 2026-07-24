@@ -1,5 +1,7 @@
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { ProtectedRoute } from './auth/ProtectedRoute';
+import { AdminRoute } from './auth/AdminRoute';
+import { AdminLayout } from './components/admin/AdminLayout';
 import { AppLayout } from './components/layout/AppLayout';
 import { CategoriesPage } from './pages/CategoriesPage';
 import { ChatbotPage } from './pages/ChatbotPage';
@@ -18,6 +20,10 @@ import { ResetPasswordPage } from './pages/ResetPasswordPage';
 import { SignupPage } from './pages/SignupPage';
 import { StatisticsPage } from './pages/StatisticsPage';
 import { TermsConsentPage } from './pages/TermsConsentPage';
+import { AdminCategoriesPage } from './pages/AdminCategoriesPage';
+import { AdminDashboardPage } from './pages/AdminDashboardPage';
+import { AdminUserDetailPage } from './pages/AdminUserDetailPage';
+import { AdminUsersPage } from './pages/AdminUsersPage';
 
 export default function App() {
   return (
@@ -43,6 +49,14 @@ export default function App() {
             <Route element={<StatisticsPage />} path="/statistics" />
             <Route element={<ChatbotPage />} path="/chatbot" />
             <Route element={<CategoriesPage />} path="/categories" />
+          </Route>
+          <Route element={<AdminRoute />}>
+            <Route element={<AdminLayout />}>
+              <Route element={<AdminDashboardPage />} path="/admin" />
+              <Route element={<AdminUsersPage />} path="/admin/users" />
+              <Route element={<AdminUserDetailPage />} path="/admin/users/:userId" />
+              <Route element={<AdminCategoriesPage />} path="/admin/categories" />
+            </Route>
           </Route>
         </Route>
       </Routes>

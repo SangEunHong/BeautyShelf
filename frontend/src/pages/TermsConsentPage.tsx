@@ -47,7 +47,7 @@ export function TermsConsentPage() {
       const state = location.state as LocationState | null;
       const pathname = state?.from?.pathname && state.from.pathname !== '/terms-consent'
         ? state.from.pathname
-        : '/dashboard';
+        : user.role === 'ADMIN' ? '/admin' : '/dashboard';
       const search = state?.from?.search ?? '';
       navigate(`${pathname}${search}`, { replace: true });
     } catch (error) {

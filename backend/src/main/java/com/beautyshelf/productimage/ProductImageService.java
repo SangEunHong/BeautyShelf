@@ -1,5 +1,6 @@
 package com.beautyshelf.productimage;
 
+import com.beautyshelf.product.AcquisitionEventRepository;
 import com.beautyshelf.product.Product;
 import com.beautyshelf.product.ProductDetailResponse;
 import com.beautyshelf.product.ProductImageSourceType;
@@ -15,10 +16,16 @@ public class ProductImageService {
 
     private final ProductImageProvider productImageProvider;
     private final ProductRepository productRepository;
+    private final AcquisitionEventRepository acquisitionEventRepository;
 
-    public ProductImageService(ProductImageProvider productImageProvider, ProductRepository productRepository) {
+    public ProductImageService(
+        ProductImageProvider productImageProvider,
+        ProductRepository productRepository,
+        AcquisitionEventRepository acquisitionEventRepository
+    ) {
         this.productImageProvider = productImageProvider;
         this.productRepository = productRepository;
+        this.acquisitionEventRepository = acquisitionEventRepository;
     }
 
     @Transactional(readOnly = true)
@@ -36,7 +43,7 @@ public class ProductImageService {
             blankToNull(request.productId())
         );
 
-        return ProductDetailResponse.from(product);
+        return ProductDetailResponse.from(product, isRepurchaseProduct(product));
     }
 
     @Transactional
@@ -49,12 +56,16 @@ public class ProductImageService {
             null
         );
 
-        return ProductDetailResponse.from(product);
+        return ProductDetailResponse.from(product, isRepurchaseProduct(product));
     }
 
     private Product getOwnedProduct(Long userId, Long productId) {
         return productRepository.findByIdAndUserId(productId, userId)
             .orElseThrow(ProductNotFoundException::new);
+    }
+
+    private boolean isRepurchaseProduct(Product product) {
+        return acquisitionEventRepository.countNonEmptyRepurchaseEventsByProductId(product.getId()) > 0;
     }
 
     private String blankToNull(String value) {

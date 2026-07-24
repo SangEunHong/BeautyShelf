@@ -98,7 +98,6 @@ public class UserProfileService {
         UserNotificationSetting setting = getOrCreateNotificationSetting(getUser(userId));
         setting.update(
             request.expiryAlertEnabled(),
-            request.expiryAlertDays(),
             request.alertTime(),
             request.expiredAlertEnabled(),
             request.chatbotAlertEnabled()

@@ -11,6 +11,8 @@ public interface UserNotificationSettingRepository extends JpaRepository<UserNot
 
     Optional<UserNotificationSetting> findByUserId(Long userId);
 
+    void deleteByUserId(Long userId);
+
     @Query("""
         select user.id
         from User user
@@ -18,7 +20,7 @@ public interface UserNotificationSettingRepository extends JpaRepository<UserNot
             select setting.id
             from UserNotificationSetting setting
             where setting.user = user
-            and setting.expiryAlertEnabled = true
+            and (setting.expiryAlertEnabled = true or setting.expiredAlertEnabled = true)
             and setting.alertTime = :alertTime
         )
         or (

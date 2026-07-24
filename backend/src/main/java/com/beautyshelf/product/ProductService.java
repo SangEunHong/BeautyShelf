@@ -2,12 +2,15 @@ package com.beautyshelf.product;
 
 import com.beautyshelf.category.Category;
 import com.beautyshelf.category.CategoryRepository;
+import com.beautyshelf.category.InactiveCategoryException;
 import com.beautyshelf.user.User;
 import com.beautyshelf.user.UserRepository;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.time.LocalDate;
+import java.util.Set;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -17,6 +20,7 @@ public class ProductService {
 
     private final ProductRepository productRepository;
     private final ProductUnitRepository productUnitRepository;
+    private final AcquisitionEventRepository acquisitionEventRepository;
     private final ProductStatusLogRepository productStatusLogRepository;
     private final UserRepository userRepository;
     private final CategoryRepository categoryRepository;
@@ -24,12 +28,14 @@ public class ProductService {
     public ProductService(
         ProductRepository productRepository,
         ProductUnitRepository productUnitRepository,
+        AcquisitionEventRepository acquisitionEventRepository,
         ProductStatusLogRepository productStatusLogRepository,
         UserRepository userRepository,
         CategoryRepository categoryRepository
     ) {
         this.productRepository = productRepository;
         this.productUnitRepository = productUnitRepository;
+        this.acquisitionEventRepository = acquisitionEventRepository;
         this.productStatusLogRepository = productStatusLogRepository;
         this.userRepository = userRepository;
         this.categoryRepository = categoryRepository;
@@ -41,8 +47,7 @@ public class ProductService {
 
         User user = userRepository.findById(userId)
             .orElseThrow(() -> new IllegalArgumentException("User not found."));
-        Category category = categoryRepository.findById(request.categoryId())
-            .orElseThrow(() -> new IllegalArgumentException("Category not found."));
+        Category category = getActiveCategory(request.categoryId());
 
         Product product = new Product(
             user,
@@ -57,17 +62,25 @@ public class ProductService {
             blankToNull(request.memo())
         );
 
+        Product savedProduct = productRepository.save(product);
+        AcquisitionEvent initialEvent = acquisitionEventRepository.save(
+            AcquisitionEvent.initial(savedProduct)
+        );
+        savedProduct.addAcquisitionEvent(initialEvent);
+
         for (ProductUnitRequest unitRequest : request.units()) {
-            product.addUnit(new ProductUnit(
+            ProductUnit unit = new ProductUnit(
                 unitRequest.expirationDate(),
                 unitRequest.usageStatus(),
                 unitRequest.openedDate(),
                 firstNonBlank(unitRequest.storageLocation(), request.defaultStorageLocation()),
                 blankToNull(unitRequest.memo())
-            ));
+            );
+            unit.assignAcquisitionEvent(initialEvent);
+            savedProduct.addUnit(unit);
         }
 
-        return ProductDetailResponse.from(productRepository.save(product));
+        return toDetailResponse(productRepository.save(savedProduct));
     }
 
     @Transactional(readOnly = true)
@@ -78,20 +91,27 @@ public class ProductService {
         Long categoryId,
         Integer expiringWithinDays
     ) {
-        return productRepository.findByUserIdOrderByCreatedAtDesc(userId)
+        List<Product> products = productRepository.findByUserIdOrderByCreatedAtDesc(userId)
             .stream()
             .filter(product -> matchesDefaultVisibility(product, status, type, categoryId, expiringWithinDays))
             .filter(product -> matchesType(product, type))
             .filter(product -> matchesCategory(product, categoryId))
             .filter(product -> matchesStatus(product, status))
             .filter(product -> matchesExpiringWithinDays(product, expiringWithinDays))
-            .map(ProductListResponse::from)
+            .toList();
+        if (products.isEmpty()) {
+            return List.of();
+        }
+        Set<Long> repurchaseProductIds = new HashSet<>(acquisitionEventRepository
+            .findRepurchaseProductIdsByUserIdAndProductIds(userId, products.stream().map(Product::getId).toList()));
+        return products.stream()
+            .map(product -> ProductListResponse.from(product, repurchaseProductIds.contains(product.getId())))
             .toList();
     }
 
     @Transactional(readOnly = true)
     public ProductDetailResponse getProduct(Long userId, Long productId) {
-        return ProductDetailResponse.from(getOwnedProduct(userId, productId));
+        return toDetailResponse(getOwnedProduct(userId, productId));
     }
 
     @Transactional
@@ -99,8 +119,7 @@ public class ProductService {
         validateProductFields(request.productType(), request.brand(), request.productName(), request.categoryId());
 
         Product product = getOwnedProduct(userId, productId);
-        Category category = categoryRepository.findById(request.categoryId())
-            .orElseThrow(() -> new IllegalArgumentException("Category not found."));
+        Category category = getCategoryForUpdate(product, request.categoryId());
 
         product.update(
             category,
@@ -114,7 +133,7 @@ public class ProductService {
             blankToNull(request.memo())
         );
 
-        return ProductDetailResponse.from(product);
+        return toDetailResponse(product);
     }
 
     @Transactional
@@ -125,7 +144,8 @@ public class ProductService {
 
     @Transactional
     public ProductUnitResponse addProductUnit(Long userId, Long productId, ProductUnitRequest request) {
-        Product product = getOwnedProduct(userId, productId);
+        Product product = getOwnedProductForUpdate(userId, productId);
+        AcquisitionEvent event = createAdditionalEvent(product, false);
         ProductUnit unit = new ProductUnit(
             request.expirationDate(),
             request.usageStatus(),
@@ -134,6 +154,7 @@ public class ProductService {
             blankToNull(request.memo())
         );
         unit.assignProduct(product);
+        unit.assignAcquisitionEvent(event);
         ProductUnit savedUnit = productUnitRepository.saveAndFlush(unit);
 
         return ProductUnitResponse.from(savedUnit);
@@ -141,7 +162,8 @@ public class ProductService {
 
     @Transactional
     public List<ProductUnitResponse> addProductUnits(Long userId, Long productId, ProductUnitBulkCreateRequest request) {
-        Product product = getOwnedProduct(userId, productId);
+        Product product = getOwnedProductForUpdate(userId, productId);
+        AcquisitionEvent event = createAdditionalEvent(product, Boolean.TRUE.equals(request.countsAsRepurchase()));
         List<ProductUnit> units = new ArrayList<>();
 
         for (int index = 0; index < request.quantity(); index++) {
@@ -153,6 +175,7 @@ public class ProductService {
                 blankToNull(request.memo())
             );
             unit.assignProduct(product);
+            unit.assignAcquisitionEvent(event);
             units.add(unit);
         }
 
@@ -216,9 +239,13 @@ public class ProductService {
 
     @Transactional
     public void deleteProductUnit(Long userId, Long unitId) {
-        int deletedCount = productUnitRepository.deleteByIdAndUserId(unitId, userId);
-        if (deletedCount == 0) {
-            throw new ProductUnitNotFoundException();
+        ProductUnit unit = getOwnedProductUnit(userId, unitId);
+        AcquisitionEvent event = unit.getAcquisitionEvent();
+        productUnitRepository.delete(unit);
+        productUnitRepository.flush();
+
+        if (productUnitRepository.countByAcquisitionEventId(event.getId()) == 0) {
+            acquisitionEventRepository.delete(event);
         }
     }
 
@@ -226,6 +253,50 @@ public class ProductService {
         return productRepository.findByIdAndUserId(productId, userId)
             .map(this::sortUnits)
             .orElseThrow(ProductNotFoundException::new);
+    }
+
+    private Product getOwnedProductForUpdate(Long userId, Long productId) {
+        return productRepository.findByIdAndUserIdForUpdate(productId, userId)
+            .map(this::sortUnits)
+            .orElseThrow(ProductNotFoundException::new);
+    }
+
+    private AcquisitionEvent createAdditionalEvent(Product product, boolean countsAsRepurchase) {
+        AcquisitionEvent event = acquisitionEventRepository.save(
+            AcquisitionEvent.additional(product, countsAsRepurchase)
+        );
+        product.addAcquisitionEvent(event);
+        return event;
+    }
+
+    private ProductDetailResponse toDetailResponse(Product product) {
+        return ProductDetailResponse.from(product, isRepurchaseProduct(product.getId()));
+    }
+
+    private boolean isRepurchaseProduct(Long productId) {
+        return acquisitionEventRepository.countNonEmptyRepurchaseEventsByProductId(productId) > 0;
+    }
+
+    private Category getActiveCategory(Long categoryId) {
+        Category category = getCategory(categoryId);
+        if (!category.isActive()) {
+            throw new InactiveCategoryException();
+        }
+        return category;
+    }
+
+    private Category getCategoryForUpdate(Product product, Long categoryId) {
+        Category category = getCategory(categoryId);
+        boolean retainingCurrentCategory = product.getCategory().getId().equals(categoryId);
+        if (!category.isActive() && !retainingCurrentCategory) {
+            throw new InactiveCategoryException();
+        }
+        return category;
+    }
+
+    private Category getCategory(Long categoryId) {
+        return categoryRepository.findById(categoryId)
+            .orElseThrow(() -> new IllegalArgumentException("Category not found."));
     }
 
     private ProductUnit getOwnedProductUnit(Long userId, Long unitId) {

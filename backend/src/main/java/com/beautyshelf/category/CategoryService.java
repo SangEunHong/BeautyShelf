@@ -19,7 +19,7 @@ public class CategoryService {
 
     @Transactional(readOnly = true)
     public List<CategoryResponse> getCategoryTree() {
-        List<Category> categories = categoryRepository.findAllByOrderByDisplayOrderAscNameAsc();
+        List<Category> categories = categoryRepository.findAllByActiveTrueOrderByDisplayOrderAscNameAsc();
         Map<Long, List<Category>> childrenByParentId = new LinkedHashMap<>();
 
         for (Category category : categories) {

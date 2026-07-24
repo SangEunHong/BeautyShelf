@@ -18,6 +18,13 @@ public class StatisticsController {
         this.statisticsService = statisticsService;
     }
 
+    @GetMapping("/summary")
+    public ApiResponse<StatisticsSummaryResponse> getSummary(
+        @AuthenticationPrincipal AuthenticatedUser principal
+    ) {
+        return ApiResponse.ok(statisticsService.getSummary(principal.userId()));
+    }
+
     @GetMapping("/brands")
     public ApiResponse<List<BrandStatisticsResponse>> getBrandStatistics(
         @AuthenticationPrincipal AuthenticatedUser principal
@@ -46,11 +53,25 @@ public class StatisticsController {
         return ApiResponse.ok(statisticsService.getDiscardedStatistics(principal.userId()));
     }
 
-    @GetMapping("/repurchases")
-    public ApiResponse<RepurchaseStatisticsResponse> getRepurchaseStatistics(
+    @GetMapping("/products/usage-results")
+    public ApiResponse<List<ProductUsageResultResponse>> getProductUsageResults(
         @AuthenticationPrincipal AuthenticatedUser principal
     ) {
-        return ApiResponse.ok(statisticsService.getRepurchaseStatistics(principal.userId()));
+        return ApiResponse.ok(statisticsService.getProductUsageResults(principal.userId()));
+    }
+
+    @GetMapping("/usage-results/monthly")
+    public ApiResponse<List<MonthlyUsageResultResponse>> getMonthlyUsageResults(
+        @AuthenticationPrincipal AuthenticatedUser principal
+    ) {
+        return ApiResponse.ok(statisticsService.getMonthlyUsageResults(principal.userId()));
+    }
+
+    @GetMapping("/usage-results/categories")
+    public ApiResponse<List<CategoryUsageResultResponse>> getCategoryUsageResults(
+        @AuthenticationPrincipal AuthenticatedUser principal
+    ) {
+        return ApiResponse.ok(statisticsService.getCategoryUsageResults(principal.userId()));
     }
 
     @GetMapping("/finished/products")

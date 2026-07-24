@@ -1,5 +1,5 @@
-import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { CSSProperties, FormEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Category, getCategories } from '../api/categoryApi';
 import {
   addProductUnits,
@@ -22,9 +22,11 @@ import {
   registerProductImageUrl,
   selectProductImage,
 } from '../api/productImageApi';
+import { ImageCandidateCard } from '../components/product/ImageCandidateCard';
 import { ProductImage } from '../components/product/ProductImage';
 import { ProductUnitCard } from '../components/product/ProductUnitCard';
-import { Badge } from '../components/ui/Badge';
+import { Badge, DdayBadge } from '../components/ui/Badge';
+import { Button } from '../components/ui/Button';
 import { CustomSelect } from '../components/ui/CustomSelect';
 import { EmptyState } from '../components/ui/EmptyState';
 import { PageTitle } from '../components/ui/PageTitle';
@@ -55,19 +57,6 @@ function flattenCategories(categories: Category[]) {
       ? category.children.map((child) => ({ id: child.id, name: `${category.name} > ${child.name}` }))
       : [{ id: category.id, name: category.name }],
   );
-}
-
-function getDdayTone(dDay: number | null) {
-  if (dDay === null) {
-    return 'neutral';
-  }
-  if (dDay < 0) {
-    return 'danger';
-  }
-  if (dDay <= 30) {
-    return 'warning';
-  }
-  return 'success';
 }
 
 function getVisibleOptionalFields(product: ProductDetail): Record<OptionalProductField, boolean> {
@@ -102,10 +91,28 @@ function getTodayDateString() {
   return new Date().toISOString().slice(0, 10);
 }
 
+function getProductDetailTitle(brand: string | null, productName: string) {
+  const normalizedBrand = brand?.trim() ?? '';
+  const normalizedProductName = productName.trim();
+
+  return normalizedBrand && normalizedBrand !== normalizedProductName
+    ? `${normalizedBrand} ${normalizedProductName}`
+    : normalizedProductName;
+}
+
+function getUsageStatusTone(status: UsageStatus) {
+  if (status === 'IN_USE') return 'blush';
+  if (status === 'FINISHED') return 'success';
+  if (status === 'DISCARDED') return 'danger';
+  return 'neutral';
+}
+
 export function ProductDetailPage() {
   const { productId } = useParams();
+  const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const id = Number(productId);
+  const linkedUnitId = Number(searchParams.get('unitId'));
   const [categories, setCategories] = useState<Category[]>([]);
   const [product, setProduct] = useState<ProductDetail | null>(null);
   const [errorMessage, setErrorMessage] = useState('');
@@ -114,6 +121,7 @@ export function ProductDetailPage() {
   const [newUnitQuantity, setNewUnitQuantity] = useState(1);
   const [newUnitUsageStatus, setNewUnitUsageStatus] = useState<InitialUsageStatus>('UNOPENED');
   const [newUnitOpenedDate, setNewUnitOpenedDate] = useState('');
+  const [countsAsRepurchase, setCountsAsRepurchase] = useState(false);
   const [isAddingUnits, setIsAddingUnits] = useState(false);
   const [isEditingProduct, setIsEditingProduct] = useState(false);
   const [visibleOptionalFields, setVisibleOptionalFields] = useState<Record<OptionalProductField, boolean>>({
@@ -125,7 +133,17 @@ export function ProductDetailPage() {
   const [isSearchingImages, setIsSearchingImages] = useState(false);
   const [hasSearchedImages, setHasSearchedImages] = useState(false);
   const [lastImageSearchText, setLastImageSearchText] = useState('');
+  const [isImageModalOpen, setIsImageModalOpen] = useState(false);
+  const [selectedImageCandidate, setSelectedImageCandidate] = useState<ProductImageCandidate | null>(null);
+  const [imageModalError, setImageModalError] = useState('');
+  const [imagePreviewError, setImagePreviewError] = useState('');
+  const [isSavingImage, setIsSavingImage] = useState(false);
   const [selectedDisplayUnitId, setSelectedDisplayUnitId] = useState<number | null>(null);
+  const [highlightedUnitId, setHighlightedUnitId] = useState<number | null>(null);
+  const [ownedUnitsRowHeight, setOwnedUnitsRowHeight] = useState<number | null>(null);
+  const imageModalTriggerRef = useRef<HTMLButtonElement>(null);
+  const imageModalSearchRef = useRef<HTMLButtonElement>(null);
+  const ownedUnitsGridRef = useRef<HTMLDivElement>(null);
   const categoryOptions = useMemo(() => flattenCategories(categories), [categories]);
 
   const loadProduct = useCallback(async () => {
@@ -133,6 +151,41 @@ export function ProductDetailPage() {
     setProduct(productData);
     setVisibleOptionalFields(getVisibleOptionalFields(productData));
   }, [id]);
+
+  useLayoutEffect(() => {
+    const grid = ownedUnitsGridRef.current;
+    if (!grid) {
+      setOwnedUnitsRowHeight(null);
+      return;
+    }
+
+    const measureFirstRow = () => {
+      const cards = Array.from(grid.children).filter((child): child is HTMLElement => child instanceof HTMLElement);
+      if (cards.length === 0) {
+        setOwnedUnitsRowHeight(null);
+        return;
+      }
+
+      const firstRowTop = cards[0].offsetTop;
+      const firstRowHeight = Math.ceil(Math.max(
+        ...cards
+          .filter((card) => Math.abs(card.offsetTop - firstRowTop) < 2)
+          .map((card) => card.getBoundingClientRect().height),
+      ));
+      setOwnedUnitsRowHeight((current) => (current === firstRowHeight ? current : firstRowHeight));
+    };
+
+    const observer = new ResizeObserver(measureFirstRow);
+    observer.observe(grid);
+    Array.from(grid.children).forEach((card) => observer.observe(card));
+    window.addEventListener('resize', measureFirstRow);
+    measureFirstRow();
+
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', measureFirstRow);
+    };
+  }, [product?.units]);
 
   useEffect(() => {
     Promise.all([getProduct(id), getCategories()])
@@ -159,6 +212,49 @@ export function ProductDetailPage() {
       return pickDisplayUnit(product.units)?.id ?? null;
     });
   }, [product]);
+
+  useEffect(() => {
+    if (!product || !Number.isInteger(linkedUnitId) || linkedUnitId <= 0) {
+      return undefined;
+    }
+    if (!product.units.some((unit) => unit.id === linkedUnitId)) {
+      return undefined;
+    }
+
+    setSelectedDisplayUnitId(linkedUnitId);
+    setHighlightedUnitId(linkedUnitId);
+    const scrollTimer = window.setTimeout(() => {
+      const target = document.getElementById(`unit-${linkedUnitId}`);
+      target?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      target?.focus({ preventScroll: true });
+    }, 80);
+    const highlightTimer = window.setTimeout(() => setHighlightedUnitId(null), 2400);
+
+    return () => {
+      window.clearTimeout(scrollTimer);
+      window.clearTimeout(highlightTimer);
+    };
+  }, [linkedUnitId, product]);
+
+  useEffect(() => {
+    if (!isImageModalOpen) {
+      return undefined;
+    }
+
+    const focusTimer = window.setTimeout(() => imageModalSearchRef.current?.focus(), 0);
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !isSavingImage) {
+        setIsImageModalOpen(false);
+        window.requestAnimationFrame(() => imageModalTriggerRef.current?.focus());
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.clearTimeout(focusTimer);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isImageModalOpen, isSavingImage]);
 
   async function handleProductSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -230,11 +326,13 @@ export function ProductDetailPage() {
         usageStatus: newUnitUsageStatus,
         openedDate: newUnitUsageStatus === 'IN_USE' ? newUnitOpenedDate : null,
         storageLocation: product.defaultStorageLocation,
+        countsAsRepurchase,
       });
       setNewExpirationDate('');
       setNewUnitQuantity(1);
       setNewUnitUsageStatus('UNOPENED');
       setNewUnitOpenedDate('');
+      setCountsAsRepurchase(false);
       await loadProduct();
       setMessage(`${newUnitQuantity}개의 동일 상품이 추가되었습니다.`);
     } catch (error: unknown) {
@@ -302,7 +400,7 @@ export function ProductDetailPage() {
       return;
     }
 
-    setErrorMessage('');
+    setImageModalError('');
     setIsSearchingImages(true);
     setHasSearchedImages(true);
     setImageCandidates([]);
@@ -311,35 +409,85 @@ export function ProductDetailPage() {
       const candidates = await getImageCandidates(product.brand ?? '', product.productName, product.shadeName ?? '');
       setImageCandidates(candidates);
     } catch (error: unknown) {
-      setErrorMessage(error instanceof Error ? error.message : '이미지 후보를 불러오지 못했습니다.');
+      setImageModalError(error instanceof Error ? error.message : '이미지 후보를 불러오지 못했습니다.');
     } finally {
       setIsSearchingImages(false);
     }
   }
 
-  async function handleSelectImage(candidate: ProductImageCandidate) {
+  function openImageModal() {
+    setSelectedImageCandidate(null);
+    setDirectImageUrl('');
+    setImageCandidates([]);
+    setHasSearchedImages(false);
+    setLastImageSearchText('');
+    setImageModalError('');
+    setImagePreviewError('');
+    setIsImageModalOpen(true);
+  }
+
+  function closeImageModal() {
+    if (isSavingImage) {
+      return;
+    }
+    setIsImageModalOpen(false);
+    window.requestAnimationFrame(() => imageModalTriggerRef.current?.focus());
+  }
+
+  function handleImageCandidateSelect(candidate: ProductImageCandidate) {
+    setSelectedImageCandidate(candidate);
+    setDirectImageUrl('');
+    setImagePreviewError('');
+  }
+
+  async function handleImageSave() {
     if (!product) {
       return;
     }
 
-    const updated = await selectProductImage(product.id, {
-      imageUrl: candidate.imageUrl,
-      sourceUrl: candidate.sourceUrl,
-      productId: candidate.productId,
-    });
-    setProduct(updated);
-    setMessage('대표 이미지가 저장되었습니다.');
-  }
-
-  async function handleDirectImageSave() {
-    if (!product || !directImageUrl) {
+    const imageUrl = directImageUrl.trim();
+    if (!selectedImageCandidate && !imageUrl) {
       return;
     }
 
-    const updated = await registerProductImageUrl(product.id, { imageUrl: directImageUrl });
-    setProduct(updated);
-    setDirectImageUrl('');
-    setMessage('직접 입력한 이미지 URL이 저장되었습니다.');
+    if (!selectedImageCandidate) {
+      try {
+        new URL(imageUrl);
+      } catch {
+        setImageModalError('올바른 이미지 URL을 입력해 주세요.');
+        return;
+      }
+    }
+
+    setIsSavingImage(true);
+    setImageModalError('');
+    try {
+      const updated = selectedImageCandidate
+        ? await selectProductImage(product.id, {
+            imageUrl: selectedImageCandidate.imageUrl,
+            sourceUrl: selectedImageCandidate.sourceUrl,
+            productId: selectedImageCandidate.productId,
+          })
+        : await registerProductImageUrl(product.id, { imageUrl });
+      setProduct(updated);
+      setMessage('대표 이미지가 저장되었습니다.');
+      setIsImageModalOpen(false);
+      window.requestAnimationFrame(() => imageModalTriggerRef.current?.focus());
+    } catch (error: unknown) {
+      setImageModalError(error instanceof Error ? error.message : '대표 이미지를 저장하지 못했습니다.');
+    } finally {
+      setIsSavingImage(false);
+    }
+  }
+
+  // The legacy panel remains mounted only as a non-visible compatibility surface.
+  // Its controls share the modal's selection and save handlers until the page markup is retired.
+  function handleSelectImage(candidate: ProductImageCandidate) {
+    handleImageCandidateSelect(candidate);
+  }
+
+  function handleDirectImageSave() {
+    void handleImageSave();
   }
 
   function updateProductField<K extends keyof ProductDetail>(key: K, value: ProductDetail[K]) {
@@ -415,27 +563,47 @@ export function ProductDetailPage() {
       <PageTitle
         className="prototype-page-title prototype-page-title--detail"
         actions={
-          <Link className="button-link" to="/products">
-            목록
-          </Link>
+          <div className="product-detail-page-actions">
+            <Link className="button-link" to="/products">목록</Link>
+            {isEditingProduct ? (
+              <>
+                <button form="product-detail-edit-form" type="submit">저장</button>
+                <button type="button" onClick={cancelProductEdit}>취소</button>
+              </>
+            ) : (
+              <button type="button" onClick={startProductEdit}>수정</button>
+            )}
+            <button className="danger" type="button" onClick={handleDeleteProduct}>제품 삭제</button>
+          </div>
         }
         description="제품 정보와 실제 보유 중인 제품을 나누어 관리합니다. 같은 제품도 유통기한과 개봉일을 따로 기록할 수 있어요."
         eyebrow="Product Detail"
-        title={product.productName}
+        title={getProductDetailTitle(product.brand, product.productName)}
       />
 
       {errorMessage && <StatusMessage tone="error">{errorMessage}</StatusMessage>}
       {message && <StatusMessage tone="success">{message}</StatusMessage>}
 
+      <div className="summary-strip product-detail-summary-strip">
+        <span>보유 {product.totalUnitCount}개</span>
+        <span>미개봉 {product.unopenedUnitCount}개</span>
+        {displayDeadline && <span>{displayDeadline.label} {formatDeadlineDate(displayDeadline.targetDate)}</span>}
+        {displayDeadline && <DdayBadge dDay={displayUnit?.dDay ?? null}>{formatDDay(displayDeadline.targetDate)}</DdayBadge>}
+        {displayUnit && <Badge tone="lavender">현재 제품 #{product.units.findIndex((unit) => unit.id === displayUnit.id) + 1}</Badge>}
+        {product.multipleOwned && <Badge tone="blush">복수 보유</Badge>}
+        {product.isRepurchaseProduct && <Badge tone="warning">재구매 제품</Badge>}
+      </div>
+
       <section className="product-detail-hero product-detail-hero--prototype">
-        <form className="product-detail-info-card product-detail-info-card--product product-detail-combined-card" onSubmit={handleProductSubmit}>
-          <div className="product-detail-combined-card__visual">
-            <ProductImage alt={product.productName} imageUrl={product.imageUrl} />
-            <div className="product-detail-visual-card__caption">
-              <strong>{product.brand ?? 'BeautyShelf'}</strong>
-              <span>{product.shadeName ? `${product.categoryName} · ${product.shadeName}` : product.categoryName}</span>
+        <form className={isEditingProduct ? 'product-detail-info-card product-detail-info-card--product product-detail-combined-card is-editing' : 'product-detail-info-card product-detail-info-card--product product-detail-combined-card'} id="product-detail-edit-form" onSubmit={handleProductSubmit}>
+          {!isEditingProduct && (
+            <div className="product-detail-combined-card__visual">
+              <ProductImage alt={product.productName} imageUrl={product.imageUrl} placeholderVariant="detail" />
+              <button ref={imageModalTriggerRef} className="product-detail-image-edit-button" type="button" onClick={openImageModal}>
+                {product.imageUrl ? '대표 이미지 수정' : '대표 이미지 등록'}
+              </button>
             </div>
-          </div>
+          )}
 
           <div className="product-detail-combined-card__content">
             <div className="section-title-row">
@@ -444,41 +612,12 @@ export function ProductDetailPage() {
                 <h2>제품 공통 정보</h2>
                 <p>브랜드, 제품명, 카테고리처럼 같은 제품이 공유하는 정보입니다.</p>
               </div>
-              <div className="action-row product-detail-action-row">
-                {!isEditingProduct && (
-                  <button type="button" onClick={startProductEdit}>
-                    수정
-                  </button>
-                )}
-                {isEditingProduct && (
-                  <>
-                    <button type="submit">저장</button>
-                    <button type="button" onClick={cancelProductEdit}>
-                      취소
-                    </button>
-                  </>
-                )}
-                <button className="danger" type="button" onClick={handleDeleteProduct}>
-                  제품 삭제
-                </button>
-              </div>
+              {displayUnit && <Badge tone={getUsageStatusTone(displayUnit.usageStatus)}>{usageStatusLabels[displayUnit.usageStatus]}</Badge>}
             </div>
 
-            <div className="summary-strip">
-              <span>보유 {product.totalUnitCount}개</span>
-              <span>미개봉 {product.unopenedUnitCount}개</span>
-              {displayDeadline && (
-                <span>{displayDeadline.label} {formatDeadlineDate(displayDeadline.targetDate)}</span>
-              )}
-              {displayDeadline && (
-                <Badge tone={getDdayTone(displayUnit?.dDay ?? null)}>{formatDDay(displayDeadline.targetDate)}</Badge>
-              )}
-              {displayUnit && <Badge tone="lavender">현재 제품 #{product.units.findIndex((unit) => unit.id === displayUnit.id) + 1}</Badge>}
-              {product.multipleOwned && <Badge tone="blush">복수 보유</Badge>}
-              {product.repurchase && <Badge tone="warning">재구매</Badge>}
-            </div>
-
-            <div className="form-grid">
+            {isEditingProduct ? (
+              <>
+                <div className="form-grid">
               <CustomSelect
                 disabled={!isEditingProduct}
                 label="타입"
@@ -617,12 +756,34 @@ export function ProductDetailPage() {
                 onChange={(event) => updateProductField('memo', event.target.value || null)}
               />
             </label>
+              </>
+            ) : (
+              <>
+                <dl className="product-detail-readonly-grid">
+                  <div><dt>브랜드</dt><dd>{product.brand?.trim() || '등록되지 않음'}</dd></div>
+                  <div><dt>제품명</dt><dd>{product.productName.trim()}</dd></div>
+                  <div><dt>카테고리</dt><dd>{selectedCategoryName || '등록되지 않음'}</dd></div>
+                  <div><dt>타입</dt><dd>{productTypeLabels[product.productType]}</dd></div>
+                  <div><dt>색상/호수</dt><dd>{product.shadeName?.trim() || '등록되지 않음'}</dd></div>
+                  <div><dt>개봉 후 사용기한</dt><dd>{product.periodAfterOpeningMonths ? `${product.periodAfterOpeningMonths}개월` : '등록되지 않음'}</dd></div>
+                </dl>
+                <section className="product-detail-additional-info" aria-labelledby="product-detail-additional-title">
+                  <p className="product-detail-section-kicker">Additional</p>
+                  <h3 id="product-detail-additional-title">추가 정보</h3>
+                  <dl>
+                    <div><dt>기본 가격</dt><dd>{product.defaultPrice !== null ? `${product.defaultPrice.toLocaleString()}원` : '등록되지 않음'}</dd></div>
+                    <div><dt>기본 보관 위치</dt><dd>{product.defaultStorageLocation?.trim() || '등록되지 않음'}</dd></div>
+                    <div className="product-detail-additional-info__memo"><dt>메모</dt><dd>{product.memo?.trim() || '등록된 메모가 없습니다.'}</dd></div>
+                  </dl>
+                </section>
+              </>
+            )}
           </div>
         </form>
       </section>
 
       <section className="product-detail-grid product-detail-grid--tools">
-        <section className="product-detail-panel product-detail-panel--image">
+        <section className="product-detail-panel product-detail-panel--image product-detail-panel--image-legacy">
           <div className="section-title-row">
             <div>
               <p className="product-detail-section-kicker">Image</p>
@@ -694,16 +855,9 @@ export function ProductDetailPage() {
             </div>
           )}
 
-          {false && hasSearchedImages && !isSearchingImages && imageCandidates.length === 0 && !errorMessage && (
-            <EmptyState
-              className="dashboard-empty-state product-detail-image-empty"
-              description="외부 이미지 검색 연동 상태를 확인하거나, 검색어를 바꿔 다시 시도해 주세요."
-              title="이미지 후보가 없습니다."
-            />
-          )}
         </section>
 
-        <section className="product-detail-panel product-detail-panel--add-unit">
+        <section className="product-detail-panel product-detail-panel--add-unit" id="same-product-add">
           <div className="section-title-row">
             <div>
               <p className="product-detail-section-kicker">Same Product</p>
@@ -757,6 +911,17 @@ export function ProductDetailPage() {
                 />
               </label>
             )}
+            <label className="same-product-repurchase-check">
+              <input
+                checked={countsAsRepurchase}
+                type="checkbox"
+                onChange={(event) => setCountsAsRepurchase(event.target.checked)}
+              />
+              <span>
+                <strong>이번 제품은 별도로 다시 구매했어요</strong>
+                <small>1+1, 사은품, 본품에 포함된 리필은 체크하지 않아요.</small>
+              </span>
+            </label>
             <button disabled={isAddingUnits} type="submit">
               {isAddingUnits ? '추가 중' : '동일 상품 추가'}
             </button>
@@ -779,23 +944,128 @@ export function ProductDetailPage() {
         {product.units.length === 0 ? (
           <EmptyState description="유통기한을 입력해 개별 제품을 추가해 주세요." title="등록된 보유 제품이 없습니다." />
         ) : (
-          <div className="product-unit-card-grid">
-            {product.units.map((unit, index) => (
-              <ProductUnitCard
-                isSelected={displayUnit?.id === unit.id}
-                key={unit.id}
-                unit={unit}
-                unitNo={index + 1}
-                onChange={updateUnitField}
-                onCommit={handleUnitSave}
-                onDelete={handleUnitDelete}
-                onSelectDisplayUnit={setSelectedDisplayUnitId}
-                onStatusChange={handleUnitStatusChange}
-              />
-            ))}
+          <div
+            className="owned-units-scroll"
+            style={ownedUnitsRowHeight ? ({ '--owned-units-row-height': `${ownedUnitsRowHeight}px` } as CSSProperties) : undefined}
+          >
+            <div className="product-unit-card-grid" ref={ownedUnitsGridRef}>
+              {product.units.map((unit, index) => (
+                <ProductUnitCard
+                  isHighlighted={highlightedUnitId === unit.id}
+                  isSelected={displayUnit?.id === unit.id}
+                  key={unit.id}
+                  unit={unit}
+                  unitNo={index + 1}
+                  onChange={updateUnitField}
+                  onCommit={handleUnitSave}
+                  onDelete={handleUnitDelete}
+                  onSelectDisplayUnit={setSelectedDisplayUnitId}
+                  onStatusChange={handleUnitStatusChange}
+                />
+              ))}
+            </div>
           </div>
         )}
       </section>
+
+      {isImageModalOpen && (
+        <div
+          className="product-image-modal-backdrop"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) {
+              closeImageModal();
+            }
+          }}
+        >
+          <section
+            aria-describedby="product-image-modal-description"
+            aria-labelledby="product-image-modal-title"
+            aria-modal="true"
+            className="product-image-modal"
+            role="dialog"
+          >
+            <div className="product-image-modal__header">
+              <p className="product-detail-section-kicker">Product image</p>
+              <h2 id="product-image-modal-title">{product.imageUrl ? '대표 이미지 수정' : '대표 이미지 등록'}</h2>
+              <p id="product-image-modal-description">후보 이미지를 선택하거나 직접 이미지 URL을 입력한 뒤 저장해 주세요.</p>
+            </div>
+
+            <section className="product-image-modal__current" aria-label="현재 대표 이미지">
+              <p>현재 대표 이미지</p>
+              <ProductImage alt={`${product.productName} 대표 이미지`} imageUrl={product.imageUrl} />
+            </section>
+
+            <section className="product-image-modal__candidates" aria-labelledby="product-image-candidates-title">
+              <div className="product-image-modal__section-heading">
+                <div>
+                  <h3 id="product-image-candidates-title">네이버 쇼핑 후보 이미지</h3>
+                  <p>제품명과 브랜드를 기준으로 기존 검색어를 사용합니다.</p>
+                </div>
+                <Button ref={imageModalSearchRef} disabled={isSearchingImages || isSavingImage} size="sm" variant="secondary" onClick={handleSearchImages}>
+                  {isSearchingImages ? '검색 중...' : '후보 검색'}
+                </Button>
+              </div>
+
+              {isSearchingImages && <p className="product-image-modal__hint" aria-live="polite">"{lastImageSearchText}" 이미지 후보를 찾고 있습니다.</p>}
+              {!isSearchingImages && imageCandidates.length > 0 && (
+                <div className="image-candidate-grid product-image-modal__candidate-grid">
+                  {imageCandidates.map((candidate) => (
+                    <ImageCandidateCard
+                      candidate={candidate}
+                      key={`${candidate.productId}-${candidate.imageUrl}`}
+                      selected={selectedImageCandidate?.imageUrl === candidate.imageUrl}
+                      onSelect={handleImageCandidateSelect}
+                    />
+                  ))}
+                </div>
+              )}
+              {hasSearchedImages && !isSearchingImages && imageCandidates.length === 0 && !imageModalError && (
+                <p className="product-image-modal__hint">이미지 후보가 없습니다. 직접 이미지 URL을 입력해 주세요.</p>
+              )}
+            </section>
+
+            <section className="product-image-modal__direct" aria-labelledby="product-image-url-title">
+              <h3 id="product-image-url-title">직접 이미지 URL</h3>
+              <label htmlFor="product-image-direct-url">
+                이미지 URL
+                <input
+                  disabled={isSavingImage}
+                  id="product-image-direct-url"
+                  inputMode="url"
+                  placeholder="https://example.com/product-image.jpg"
+                  type="url"
+                  value={directImageUrl}
+                  onChange={(event) => {
+                    setDirectImageUrl(event.target.value);
+                    setSelectedImageCandidate(null);
+                    setImagePreviewError('');
+                  }}
+                />
+              </label>
+              {(selectedImageCandidate || directImageUrl.trim()) && (
+                <div className="product-image-modal__selection" aria-live="polite">
+                  <span>{selectedImageCandidate ? '선택한 후보 이미지' : '직접 입력한 이미지'}</span>
+                  <img
+                    alt={selectedImageCandidate?.title ?? `${product.productName} 새 대표 이미지 미리보기`}
+                    src={selectedImageCandidate?.imageUrl ?? directImageUrl.trim()}
+                    onError={() => setImagePreviewError('이미지를 불러올 수 없습니다. URL을 다시 확인해 주세요.')}
+                  />
+                </div>
+              )}
+              {imagePreviewError && <StatusMessage aria-live="assertive" tone="error">{imagePreviewError}</StatusMessage>}
+            </section>
+
+            {imageModalError && <StatusMessage aria-live="assertive" tone="error">{imageModalError}</StatusMessage>}
+
+            <div className="product-image-modal__actions">
+              <Button disabled={isSavingImage} variant="secondary" onClick={closeImageModal}>취소</Button>
+              <Button disabled={isSavingImage || Boolean(imagePreviewError) || (!selectedImageCandidate && !directImageUrl.trim())} onClick={() => void handleImageSave()}>
+                {isSavingImage ? '이미지 저장 중...' : '이미지 저장'}
+              </Button>
+            </div>
+          </section>
+        </div>
+      )}
     </main>
   );
 }

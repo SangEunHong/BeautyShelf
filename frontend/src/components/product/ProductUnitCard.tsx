@@ -1,15 +1,9 @@
+import { useState } from 'react';
 import { ProductUnit, UsageStatus } from '../../api/productApi';
 import { usageStatusLabels, usageStatusOptions } from '../../constants/usageStatus';
 import { formatDDay, formatDeadlineDate, resolveDeadlineBasis } from '../../utils/deadline';
-import { Badge } from '../ui/Badge';
+import { Badge, DdayBadge } from '../ui/Badge';
 import { CustomSelect } from '../ui/CustomSelect';
-
-function getDdayTone(targetDate: string) {
-  const label = formatDDay(targetDate);
-  if (label.startsWith('D+')) return 'danger';
-  const days = Number(label.replace('D-', ''));
-  return Number.isFinite(days) && days <= 30 ? 'warning' : 'success';
-}
 
 function getUsageTone(usageStatus: UsageStatus) {
   if (usageStatus === 'IN_USE') return 'blush';
@@ -19,17 +13,19 @@ function getUsageTone(usageStatus: UsageStatus) {
 }
 
 type ProductUnitCardProps = {
+  isHighlighted?: boolean;
   isSelected: boolean;
   unit: ProductUnit;
   unitNo: number;
   onChange: <K extends keyof ProductUnit>(unitId: number, key: K, value: ProductUnit[K]) => void;
-  onCommit: (unit: ProductUnit) => void;
+  onCommit: (unit: ProductUnit) => void | Promise<void>;
   onDelete: (unitId: number) => void;
   onSelectDisplayUnit: (unitId: number) => void;
   onStatusChange: (unit: ProductUnit, nextStatus: UsageStatus) => void;
 };
 
 export function ProductUnitCard({
+  isHighlighted = false,
   isSelected,
   onChange,
   onCommit,
@@ -39,12 +35,21 @@ export function ProductUnitCard({
   unit,
   unitNo,
 }: ProductUnitCardProps) {
+  const [isEditing, setIsEditing] = useState(false);
   const isUnopened = unit.usageStatus === 'UNOPENED';
   const isActive = isUnopened || unit.usageStatus === 'IN_USE';
   const deadline = resolveDeadlineBasis(unit);
 
   return (
-    <article className={isSelected ? 'product-unit-card is-selected' : 'product-unit-card'}>
+    <article
+      className={[
+        'product-unit-card',
+        isSelected ? 'is-selected' : '',
+        isHighlighted ? 'is-linked-highlight' : '',
+      ].filter(Boolean).join(' ')}
+      id={`unit-${unit.id}`}
+      tabIndex={-1}
+    >
       <div className="product-unit-card__header">
         <div>
           <p className="product-unit-card__eyebrow">보유 제품</p>
@@ -52,7 +57,16 @@ export function ProductUnitCard({
         </div>
         <div className="badge-row">
           {isSelected && <Badge tone="lavender">현재 제품</Badge>}
-          {deadline && <Badge tone={getDdayTone(deadline.targetDate)}>{formatDDay(deadline.targetDate)}</Badge>}
+          {unit.isExplicitRepurchase && (
+            <Badge
+              aria-label="별도로 다시 구매했다고 체크하여 추가한 제품"
+              title="별도로 다시 구매했다고 체크하여 추가한 제품이에요."
+              tone="warning"
+            >
+              별도 재구매
+            </Badge>
+          )}
+          {deadline && <DdayBadge dDay={unit.dDay}>{formatDDay(deadline.targetDate)}</DdayBadge>}
           {deadline && <Badge tone="lavender">{deadline.label}</Badge>}
           <Badge tone={getUsageTone(unit.usageStatus)}>{usageStatusLabels[unit.usageStatus]}</Badge>
         </div>
@@ -73,7 +87,16 @@ export function ProductUnitCard({
         </div>
       )}
 
-      <div className="product-unit-card__form" aria-label="보유 제품 수정 정보">
+      <dl className="product-unit-card__view-details">
+        <div><dt>상태</dt><dd>{usageStatusLabels[unit.usageStatus]}</dd></div>
+        <div><dt>유통기한</dt><dd>{formatDeadlineDate(unit.expirationDate)}</dd></div>
+        <div><dt>개봉일</dt><dd>{unit.openedDate ? formatDeadlineDate(unit.openedDate) : '미개봉'}</dd></div>
+        <div><dt>개봉 후 만료일</dt><dd>{unit.openedExpirationDate ? formatDeadlineDate(unit.openedExpirationDate) : '등록되지 않음'}</dd></div>
+        <div><dt>등록일</dt><dd>{formatDeadlineDate(unit.registeredDate)}</dd></div>
+      </dl>
+
+      {isEditing && (
+        <div className="product-unit-card__form" aria-label="보유 제품 수정 정보">
         <CustomSelect
           label="상태"
           options={usageStatusOptions}
@@ -103,15 +126,26 @@ export function ProductUnitCard({
             />
           </label>
         )}
-      </div>
+        </div>
+      )}
 
       <div className="product-unit-card__actions">
-        <button className="product-unit-card__select-button" disabled={isSelected} type="button" onClick={() => onSelectDisplayUnit(unit.id)}>
-          {isSelected ? '현재 제품' : '상단에 표시'}
-        </button>
-        <button className="danger" type="button" onClick={() => onDelete(unit.id)}>
-          삭제
-        </button>
+        <div className="product-unit-card__edit-actions">
+          {isEditing ? (
+            <>
+              <button type="button" onClick={() => { void onCommit(unit); setIsEditing(false); }}>저장</button>
+              <button type="button" onClick={() => setIsEditing(false)}>취소</button>
+            </>
+          ) : (
+            <button type="button" onClick={() => setIsEditing(true)}>수정</button>
+          )}
+          <button className="product-unit-card__select-button" disabled={isSelected} type="button" onClick={() => onSelectDisplayUnit(unit.id)}>
+            {isSelected ? '현재 제품' : '상단에 표시'}
+          </button>
+          <button className="danger" type="button" onClick={() => onDelete(unit.id)}>
+            삭제
+          </button>
+        </div>
       </div>
     </article>
   );

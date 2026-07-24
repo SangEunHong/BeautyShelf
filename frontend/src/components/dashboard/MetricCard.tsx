@@ -4,7 +4,7 @@ type MetricTone = 'lavender' | 'blush' | 'cream' | 'warning' | 'danger';
 
 type MetricCardProps = {
   label: string;
-  value: number;
+  value: number | string;
   hint: ReactNode;
   tone?: MetricTone;
 };

@@ -27,6 +27,9 @@ public class Category {
     @Column(name = "display_order", nullable = false)
     private int displayOrder;
 
+    @Column(nullable = false)
+    private boolean active = true;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
@@ -34,6 +37,13 @@ public class Category {
     private LocalDateTime updatedAt;
 
     protected Category() {
+    }
+
+    public Category(Long parentId, String name, int displayOrder) {
+        this.parentId = parentId;
+        this.name = name;
+        this.displayOrder = displayOrder;
+        this.active = true;
     }
 
     public Long getId() {
@@ -52,12 +62,32 @@ public class Category {
         return displayOrder;
     }
 
+    public boolean isActive() {
+        return active;
+    }
+
     public LocalDateTime getCreatedAt() {
         return createdAt;
     }
 
     public LocalDateTime getUpdatedAt() {
         return updatedAt;
+    }
+
+    public void updateName(String name) {
+        this.name = name;
+    }
+
+    public void updateDisplayOrder(int displayOrder) {
+        this.displayOrder = displayOrder;
+    }
+
+    public void activate() {
+        this.active = true;
+    }
+
+    public void deactivate() {
+        this.active = false;
     }
 
     @PrePersist

@@ -10,6 +10,7 @@ export function ImageCandidateCard({ candidate, onSelect, selected }: ImageCandi
   return (
     <button
       className={selected ? 'image-candidate-card is-selected' : 'image-candidate-card'}
+      aria-pressed={selected}
       type="button"
       onClick={() => onSelect(candidate)}
     >
@@ -19,6 +20,7 @@ export function ImageCandidateCard({ candidate, onSelect, selected }: ImageCandi
         점수 {candidate.score}
         {candidate.mallName ? ` · ${candidate.mallName}` : ''}
       </small>
+      {selected && <em>선택됨</em>}
     </button>
   );
 }

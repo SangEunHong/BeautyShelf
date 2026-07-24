@@ -23,6 +23,8 @@ public class CustomUserDetailsService implements UserDetailsService {
         User user = userRepository.findByEmail(email)
             .orElseThrow(() -> new UsernameNotFoundException("User not found."));
 
-        return new AuthenticatedUser(user.getId(), user.getEmail(), user.getPassword());
+        AccountStatusPolicy.requireActive(user);
+
+        return new AuthenticatedUser(user.getId(), user.getEmail(), user.getPassword(), user.getRole());
     }
 }

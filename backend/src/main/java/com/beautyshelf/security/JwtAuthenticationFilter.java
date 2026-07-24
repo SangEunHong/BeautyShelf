@@ -89,9 +89,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
             SecurityContextHolder.getContext().setAuthentication(authentication);
             filterChain.doFilter(request, response);
+        } catch (AccountStatusException exception) {
+            SecurityContextHolder.clearContext();
+            writeError(response, HttpStatus.FORBIDDEN, exception.getCode(), exception.getMessage());
         } catch (JwtException | IllegalArgumentException | AuthenticationException exception) {
             SecurityContextHolder.clearContext();
-            writeUnauthorized(response, "INVALID_TOKEN", "Invalid or expired JWT.");
+            writeError(response, HttpStatus.UNAUTHORIZED, "INVALID_TOKEN", "Invalid or expired JWT.");
         }
     }
 
@@ -104,8 +107,13 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         return authorization.substring(7);
     }
 
-    private void writeUnauthorized(HttpServletResponse response, String code, String message) throws IOException {
-        response.setStatus(HttpStatus.UNAUTHORIZED.value());
+    private void writeError(
+        HttpServletResponse response,
+        HttpStatus status,
+        String code,
+        String message
+    ) throws IOException {
+        response.setStatus(status.value());
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
         response.setCharacterEncoding("UTF-8");
         objectMapper.writeValue(response.getWriter(), ApiResponse.error(ApiError.of(code, message)));
