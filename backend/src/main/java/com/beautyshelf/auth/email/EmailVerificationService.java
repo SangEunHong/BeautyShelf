@@ -294,9 +294,15 @@ public class EmailVerificationService {
     }
 
     private boolean shouldLogCode() {
+        boolean production = Arrays.stream(environment.getActiveProfiles())
+            .anyMatch("prod"::equals);
+        if (production) {
+            return false;
+        }
+
         return logCode
-            || !StringUtils.hasText(mailHost)
-            || Arrays.stream(environment.getActiveProfiles()).anyMatch(profile -> profile.equals("local") || profile.equals("dev"));
+            || Arrays.stream(environment.getActiveProfiles())
+                .anyMatch(profile -> profile.equals("local") || profile.equals("dev"));
     }
 
     private LocalDateTime now() {

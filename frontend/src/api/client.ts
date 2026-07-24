@@ -1,4 +1,4 @@
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? '';
+const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? '').trim().replace(/\/+$/, '');
 const ACCESS_TOKEN_KEY = 'beautyshelf.accessToken';
 const AUTH_USER_KEY = 'beautyshelf.user';
 const AUTH_NOTICE_KEY = 'beautyshelf.authNotice';

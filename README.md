@@ -9,4 +9,9 @@ This repository currently contains step 1 only:
 - MySQL + Flyway category schema
 - Health and category read APIs
 
-Secrets must be kept out of git. Copy `backend/src/main/resources/application-secret.yml.example` or `frontend/.env.example` and fill local values as needed.
+Secrets must be kept out of git. Copy `backend/config/application-secret.yml.example`
+to the ignored `backend/config/application-secret.yml`, or copy
+`frontend/.env.example` to an ignored frontend environment file, and fill local
+values as needed.
+
+Deployment preparation and the manual Railway/Vercel setup sequence are documented in [DEPLOYMENT.md](DEPLOYMENT.md).

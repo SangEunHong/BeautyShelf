@@ -1,0 +1,9 @@
+.gradle
+build
+bin
+config
+src/main/resources/application-secret.yml
+*.log
+*.dump
+*.backup
+*.sql.gz

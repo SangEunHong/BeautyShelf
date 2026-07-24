@@ -19,6 +19,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.core.env.Environment;
 import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.test.util.ReflectionTestUtils;
 
 class EmailVerificationServiceTest {
 
@@ -55,5 +56,19 @@ class EmailVerificationServiceTest {
         });
 
         verify(codeRepository, never()).save(org.mockito.ArgumentMatchers.any(EmailVerificationCode.class));
+    }
+
+    @Test
+    void productionNeverLogsVerificationCodesWhenMailIsUnavailable() {
+        when(environment.getActiveProfiles()).thenReturn(new String[]{"prod"});
+
+        assertThat((Boolean) ReflectionTestUtils.invokeMethod(service, "shouldLogCode")).isFalse();
+    }
+
+    @Test
+    void localProfileAllowsDevelopmentCodeLogging() {
+        when(environment.getActiveProfiles()).thenReturn(new String[]{"local"});
+
+        assertThat((Boolean) ReflectionTestUtils.invokeMethod(service, "shouldLogCode")).isTrue();
     }
 }
