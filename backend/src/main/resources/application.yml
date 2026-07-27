@@ -70,9 +70,14 @@ app:
   web:
     app-url: ${WEB_APP_URL:http://localhost:5173}
   email-verification:
+    provider: ${EMAIL_PROVIDER:smtp}
     expiration-minutes: ${EMAIL_VERIFICATION_EXPIRATION_MINUTES:5}
     resend-seconds: ${EMAIL_VERIFICATION_RESEND_SECONDS:60}
     max-attempts: ${EMAIL_VERIFICATION_MAX_ATTEMPTS:5}
     from: ${MAIL_FROM:no-reply@beautyshelf.local}
     from-name: ${MAIL_FROM_NAME:BeautyShelf}
     log-code: ${EMAIL_VERIFICATION_LOG_CODE:false}
+    resend:
+      api-key: ${RESEND_API_KEY:}
+      from-name: ${RESEND_FROM_NAME:BeautyShelf}
+      from-email: ${RESEND_FROM_EMAIL:}

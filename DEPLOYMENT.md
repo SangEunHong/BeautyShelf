@@ -217,3 +217,25 @@ Remove-Item Env:VITE_API_BASE_URL
 
 Inspect `frontend/dist` for secret key names, credential values, and accidental
 localhost API URLs before uploading it.
+
+## Resend email delivery
+
+Local development keeps SMTP by setting EMAIL_PROVIDER=smtp and the existing
+MAIL_HOST, MAIL_PORT, MAIL_USERNAME, MAIL_PASSWORD, MAIL_FROM, and
+MAIL_FROM_NAME variables.
+
+Railway production uses EMAIL_PROVIDER=resend. Add these Railway backend
+variables only there:
+
+- RESEND_API_KEY: Resend API key. Secret.
+- RESEND_FROM_NAME: display name, for example BeautyShelf.
+- RESEND_FROM_EMAIL: sender address verified by Resend.
+- EMAIL_VERIFICATION_LOG_CODE: false.
+
+Keep the current MAIL_* variables and Gmail app password until signup and
+password-reset mail both work through Resend. After that validation, the
+Railway MAIL_* variables and Gmail app password can be removed.
+
+A Resend test sender can restrict delivery to the account owner. Sending to
+actual users requires a verified sender domain and sender address in Resend.
+Never put RESEND_API_KEY in frontend variables or this repository.
