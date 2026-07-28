@@ -12435,3 +12435,209 @@ button,
     gap: 28px;
   }
 }
+
+.statistics-empty-overview {
+  align-items: center;
+  background: #fff;
+  border: 1px solid var(--color-line);
+  border-radius: 16px;
+  display: grid;
+  gap: 14px;
+  justify-items: center;
+  margin: 34px auto 0;
+  max-width: 620px;
+  padding: 40px 28px;
+  text-align: center;
+}
+.statistics-empty-overview__icon {
+  align-items: end;
+  background: var(--color-primary-soft);
+  border-radius: 14px;
+  display: flex;
+  gap: 5px;
+  height: 54px;
+  justify-content: center;
+  padding: 13px;
+  width: 54px;
+}
+.statistics-empty-overview__icon span { background: var(--color-primary); border-radius: 2px 2px 0 0; display: block; width: 7px; }
+.statistics-empty-overview__icon span:nth-child(1) { height: 13px; }
+.statistics-empty-overview__icon span:nth-child(2) { height: 22px; }
+.statistics-empty-overview__icon span:nth-child(3) { height: 30px; }
+.statistics-empty-overview h2 { font-size: 25px; margin: 4px 0 0; }
+.statistics-empty-overview p { color: var(--color-muted); font-size: 15px; line-height: 1.6; margin: 0; max-width: 460px; }
+.statistics-empty-overview small { color: var(--color-muted); font-size: 13px; }
+@media (max-width: 600px) {
+  .statistics-empty-overview { margin-top: 24px; padding: 32px 20px; }
+  .statistics-empty-overview h2 { font-size: 22px; }
+  .statistics-empty-overview .ui-button { min-height: 46px; width: 100%; }
+}
+/* Statistics KPI actions stay deliberately quiet: the accent circle never expands. */
+.statistics-metric-action .dashboard-metric-card {
+  border-color: var(--color-line);
+  box-shadow: var(--shadow-soft);
+  transform: translateY(0);
+  transition: border-color 180ms ease, box-shadow 180ms ease, transform 180ms ease;
+}
+.statistics-metric-action .dashboard-metric-card::before {
+  transform: none;
+  transition: none;
+  z-index: 0;
+}
+.statistics-metric-action .dashboard-metric-card > * {
+  position: relative;
+  z-index: 1;
+}
+@media (hover: hover) and (pointer: fine) {
+  .statistics-metric-action:hover .dashboard-metric-card {
+    background: rgba(255, 255, 255, 0.9);
+    border-color: #d9ccec;
+    box-shadow: 0 10px 22px rgba(62, 46, 88, 0.1);
+    transform: translateY(-2px);
+  }
+  .statistics-metric-action:hover .dashboard-metric-card::before {
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .statistics-metric-action .dashboard-metric-card {
+    transition: none;
+  }
+}
+/* Operational empty states share one quiet, action-oriented surface. */
+.ui-empty-state--overview {
+  align-items: center;
+  background: #fff;
+  border-radius: 16px;
+  box-shadow: none;
+  justify-items: center;
+  margin: 28px auto 0;
+  max-width: 620px;
+  padding: 36px 28px;
+  text-align: center;
+}
+.ui-empty-state__content { display: grid; gap: 8px; justify-items: inherit; }
+.ui-empty-state--overview h2 { font-size: 24px; line-height: 1.35; }
+.ui-empty-state--overview p { font-size: 15px; max-width: 480px; }
+.ui-empty-state__helper { color: var(--color-muted); font-size: 13px; line-height: 1.5; }
+.ui-empty-state__icon {
+  align-items: center;
+  background: var(--color-primary-soft);
+  border-radius: 14px;
+  color: var(--color-primary);
+  display: inline-flex;
+  height: 52px;
+  justify-content: center;
+  width: 52px;
+}
+.ui-empty-state__product-icon {
+  border: 2px solid currentColor;
+  border-radius: 10px 10px 7px 7px;
+  display: block;
+  height: 23px;
+  position: relative;
+  width: 25px;
+}
+.ui-empty-state__product-icon::before {
+  border: 2px solid currentColor;
+  border-bottom: 0;
+  border-radius: 7px 7px 0 0;
+  content: "";
+  height: 7px;
+  left: 6px;
+  position: absolute;
+  top: -8px;
+  width: 9px;
+}
+.ui-empty-state__notification-icon {
+  border: 2px solid currentColor;
+  border-radius: 12px 12px 8px 8px;
+  display: block;
+  height: 24px;
+  position: relative;
+  width: 22px;
+}
+.ui-empty-state__notification-icon::after {
+  background: currentColor;
+  border-radius: 50%;
+  bottom: -5px;
+  content: "";
+  height: 4px;
+  left: 7px;
+  position: absolute;
+  width: 4px;
+}
+.dashboard-empty-overview,
+.product-list-empty-overview,
+.notification-page__empty--overview { margin-top: 22px; }
+.notification-page__empty--overview { min-height: 0; }
+.notification-popover__footer--single { grid-template-columns: minmax(0, 1fr); }
+.notification-popover__empty { padding: 28px 20px; }
+.statistics-metric-action .dashboard-metric-card::before {
+  border-radius: 50%;
+  height: 64px;
+  right: -20px;
+  top: -24px;
+  transform: none;
+  width: 64px;
+}
+@media (max-width: 600px) {
+  .ui-empty-state--overview { margin-top: 20px; padding: 30px 20px; }
+  .ui-empty-state--overview h2 { font-size: 22px; }
+  .ui-empty-state--overview .ui-empty-state__action,
+  .ui-empty-state--overview .button-link { width: 100%; }
+  .ui-empty-state--overview .button-link { justify-content: center; min-height: 46px; }
+}
+/* Keep onboarding copy compact and give each text level its own rhythm. */
+.ui-empty-state--overview {
+  gap: 0;
+  padding: 34px 28px;
+}
+.ui-empty-state--overview .ui-empty-state__icon { margin-bottom: 22px; }
+.ui-empty-state--overview .ui-empty-state__content { gap: 12px; }
+.ui-empty-state--overview .ui-empty-state__content p {
+  line-height: 1.62;
+  margin-inline: auto;
+  max-width: 460px;
+  text-wrap: balance;
+}
+.ui-empty-state--overview .ui-empty-state__action { margin-top: 28px; }
+.ui-empty-state--overview .ui-empty-state__helper {
+  display: block;
+  line-height: 1.55;
+  margin-inline: auto;
+  max-width: 440px;
+  text-wrap: balance;
+}
+.ui-empty-state--overview .ui-empty-state__action + .ui-empty-state__helper { margin-top: 18px; }
+.ui-empty-state--overview .ui-empty-state__content + .ui-empty-state__helper { margin-top: 16px; }
+.statistics-empty-overview {
+  gap: 0;
+  padding: 36px 28px;
+}
+.statistics-empty-overview__icon { margin-bottom: 22px; }
+.statistics-empty-overview h2 { margin: 0; }
+.statistics-empty-overview p {
+  line-height: 1.62;
+  margin: 12px auto 0;
+  max-width: 460px;
+  text-wrap: balance;
+}
+.statistics-empty-overview .ui-button { margin-top: 28px; }
+.statistics-empty-overview small {
+  display: block;
+  line-height: 1.55;
+  margin: 18px auto 0;
+  max-width: 440px;
+  text-wrap: balance;
+}
+@media (max-width: 600px) {
+  .ui-empty-state--overview,
+  .statistics-empty-overview { padding: 30px 20px; }
+
+  .ui-empty-state--overview .ui-empty-state__icon,
+  .statistics-empty-overview__icon { margin-bottom: 20px; }
+
+  .ui-empty-state--overview .ui-empty-state__content p,
+  .statistics-empty-overview p { font-size: 14px; max-width: 100%; }
+}

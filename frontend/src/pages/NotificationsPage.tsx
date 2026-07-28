@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import type { NotificationItem } from '../api/notificationApi';
 import type { UsageDeadlinePolicy } from '../api/productApi';
 import { NotificationCard } from '../components/notification/NotificationCard';
@@ -51,6 +52,7 @@ export function NotificationsPage() {
   const [decisionPendingId, setDecisionPendingId] = useState<number | null>(null);
 
   const decisionCount = notifications.filter(isDecisionRequired).length;
+  const hasAnyNotifications = notifications.length > 0;
   const filteredNotifications = useMemo(() => notifications.filter((notification) => {
     if (activeFilter === 'unread') return !notification.read;
     if (activeFilter === 'decision') return isDecisionRequired(notification);
@@ -116,9 +118,14 @@ export function NotificationsPage() {
 
           {filteredNotifications.length === 0 ? (
             <EmptyState
-              className="notification-page__empty"
-              description="선택한 조건에 맞는 알림이 생기면 이곳에 표시됩니다."
-              title="표시할 알림이 없습니다."
+              action={!hasAnyNotifications ? <Link className="button-link" to="/products/new">제품 등록하기</Link> : undefined}
+              className={hasAnyNotifications ? 'ui-empty-state--compact notification-page__empty' : 'ui-empty-state--overview notification-page__empty notification-page__empty--overview'}
+              description={hasAnyNotifications
+                ? '다른 필터를 선택해보세요.'
+                : '제품을 등록하면 사용기한이 가까워질 때 알림으로 알려드려요.'}
+              helperText={!hasAnyNotifications ? '알림은 제품의 유통기한과 개봉 후 사용기한을 기준으로 생성됩니다.' : undefined}
+              icon={!hasAnyNotifications ? <span className="ui-empty-state__notification-icon" /> : undefined}
+              title={hasAnyNotifications ? '이 조건에 해당하는 알림이 없어요' : '아직 도착한 알림이 없어요'}
             />
           ) : (
             <div className="notification-page__groups">

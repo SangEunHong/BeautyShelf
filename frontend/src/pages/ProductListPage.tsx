@@ -137,6 +137,10 @@ export function ProductListPage() {
     [activeFilter, searchMatchedProducts, statusHistory],
   );
   const cardRows = groupCardsByRow(cards, shelfColumnCount);
+  const hasAnyProducts = products.length > 0;
+  const isProductListCompletelyEmpty = loadState === 'success' && !hasAnyProducts;
+  const isSearchEmpty = loadState === 'success' && !isProductListCompletelyEmpty && Boolean(query) && searchMatchedProducts.length === 0;
+  const isFilteredEmpty = loadState === 'success' && !isProductListCompletelyEmpty && !query && cards.length === 0;
   const resultCountLabel = isDueFilter(activeFilter)
     ? `보유 제품 ${cards.length}개`
     : `제품 ${cards.length}개`;
@@ -165,6 +169,7 @@ export function ProductListPage() {
         title="내 화장품"
       />
 
+      {!isProductListCompletelyEmpty && (
       <section className="product-list-toolbar" aria-label="제품 목록 도구">
         <FilterChips
           ariaLabel="제품 필터"
@@ -176,9 +181,9 @@ export function ProductListPage() {
         <span className="product-list-count">
           {loadState === 'success' ? resultCountLabel : '제품 목록을 불러오는 중'}
         </span>
-      </section>
+      </section>)}
 
-      {loadState === 'success' && query && (
+      {!isProductListCompletelyEmpty && loadState === 'success' && query && (
         <div className="product-search-summary" aria-live="polite">
           <strong>‘{query}’ 검색 결과 {cards.length}개</strong>
           <button type="button" onClick={handleSearchReset}>검색 초기화</button>
@@ -188,18 +193,30 @@ export function ProductListPage() {
       {loadState === 'loading' && <StatusMessage>제품과 보유 제품 정보를 불러오는 중입니다.</StatusMessage>}
       {loadState === 'error' && <StatusMessage tone="error">{errorMessage}</StatusMessage>}
 
-      {loadState === 'success' && cards.length === 0 && (
+      {isProductListCompletelyEmpty ? (
         <EmptyState
-          action={query
-            ? <button className="button-link" type="button" onClick={handleSearchReset}>검색 초기화</button>
-            : undefined}
-          className="ui-empty-state--compact product-search-empty"
-          description={query
-            ? `‘${query}’와 현재 탭 조건에 맞는 제품을 찾지 못했습니다.`
-            : '다른 탭을 선택하거나 제품을 등록해 주세요.'}
-          title="표시할 제품이 없습니다."
+          action={<Link className="button-link" to="/products/new">첫 제품 등록하기</Link>}
+          className="ui-empty-state--overview product-list-empty-overview"
+          description="화장품을 등록하고 유통기한과 개봉 상태를 한곳에서 관리해보세요."
+          helperText="같은 제품도 유통기한이 다르면 각각 등록할 수 있어요."
+          icon={<span className="ui-empty-state__product-icon" />}
+          title="아직 등록된 화장품이 없어요"
         />
-      )}
+      ) : isSearchEmpty ? (
+        <EmptyState
+          action={<button className="button-link" type="button" onClick={handleSearchReset}>검색 초기화</button>}
+          className="ui-empty-state--compact product-search-empty"
+          description="검색어를 지우거나 다른 검색어로 다시 찾아보세요."
+          title="검색 결과가 없어요"
+        />
+      ) : isFilteredEmpty ? (
+        <EmptyState
+          action={<button className="button-link" type="button" onClick={() => setActiveFilter('ALL')}>전체 보기</button>}
+          className="ui-empty-state--compact product-search-empty"
+          description="다른 상태 필터를 선택해보세요."
+          title="이 조건에 해당하는 제품이 없어요"
+        />
+      ) : null}
 
       {loadState === 'success' && cards.length > 0 && (
         <section className="product-shelf-list" aria-label="제품 목록">

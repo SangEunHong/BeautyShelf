@@ -16,6 +16,7 @@ import {
 } from '../api/statisticsApi';
 import { MetricCard } from '../components/dashboard/MetricCard';
 import { EmptyState } from '../components/ui/EmptyState';
+import { Button } from '../components/ui/Button';
 import { PageTitle } from '../components/ui/PageTitle';
 import { StatusMessage } from '../components/ui/StatusMessage';
 
@@ -136,6 +137,18 @@ export function StatisticsPage() {
   const donutStyle = { '--statistics-donut': buildDonutGradient(ratioItems) } as CSSProperties;
   const monthlyMax = getMaxValue(monthlyUsageResults.flatMap((item) => [item.finishedCount, item.discardedCount]));
   const hasMonthlyResults = monthlyUsageResults.some((item) => item.finishedCount > 0 || item.discardedCount > 0);
+  const hasAnyProduct = productUsageResults.some((item) => item.totalRegisteredCount > 0)
+    || brands.some((item) => item.unitCount > 0)
+    || categories.some((item) => item.unitCount > 0);
+  const hasUsageResults = productUsageResults.some((item) => item.finishedCount > 0 || item.discardedCount > 0);
+  const hasCategoryUsageResults = categoryUsageResults.length > 0;
+  const isCompletelyEmpty = !hasAnyProduct
+    && !hasUsageResults
+    && !hasMonthlyResults
+    && !hasCategoryUsageResults
+    && (summary?.finishedUnitCount ?? 0) === 0
+    && (summary?.discardedUnitCount ?? 0) === 0
+    && (summary?.repurchasedProductCount ?? 0) === 0;
   function showProductUsageResults() {
     productUsageSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
@@ -185,6 +198,20 @@ export function StatisticsPage() {
             </button>
           </section>
 
+          {isCompletelyEmpty ? (
+            <section className="statistics-empty-overview" aria-labelledby="statistics-empty-title">
+              <div className="statistics-empty-overview__icon" aria-hidden="true">
+                <span />
+                <span />
+                <span />
+              </div>
+              <h2 id="statistics-empty-title">아직 통계 데이터가 없어요</h2>
+              <p>사용 결과를 기록하면 보유 현황과 사용 패턴을 확인할 수 있어요.</p>
+              <Button onClick={() => navigate('/products/new')} size="lg">첫 제품 등록하기</Button>
+              <small>사용완료 또는 폐기 기록이 쌓이면 통계가 표시됩니다.</small>
+            </section>
+          ) : (
+            <>
           <section className="statistics-dashboard-grid">
             <article className="statistics-panel statistics-visual-card" id="product-usage-results" ref={productUsageSectionRef} tabIndex={-1}>
               <div className="section-title-row">
@@ -334,6 +361,8 @@ export function StatisticsPage() {
               )}
             </article>
           </section>
+            </>
+          )}
         </>
       )}
     </main>

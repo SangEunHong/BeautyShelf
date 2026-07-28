@@ -94,6 +94,15 @@ export function DashboardPage() {
   const [errorMessage, setErrorMessage] = useState('');
   const deadlineBuckets = dashboard ? createDeadlineBuckets(dashboard.firstUseToday) : [];
   const maxDeadlineBucketCount = Math.max(1, ...deadlineBuckets.map((bucket) => bucket.count));
+  const isDashboardCompletelyEmpty = dashboard != null
+    && dashboard.totalProductCount === 0
+    && dashboard.recentProducts.length === 0
+    && dashboard.firstUseToday.length === 0
+    && dashboard.inUseUnitCount === 0
+    && dashboard.unopenedUnitCount === 0
+    && dashboard.sampleProductCount === 0
+    && dashboard.expiringUnitCount === 0
+    && dashboard.expiredUnitCount === 0;
 
   useEffect(() => {
     setLoadState('loading');
@@ -112,11 +121,11 @@ export function DashboardPage() {
     <main className="page page--dashboard prototype-app-page">
       <PageTitle
         className="prototype-page-title prototype-page-title--dashboard"
-        actions={
+        actions={!isDashboardCompletelyEmpty && (
           <Link className="button-link" to="/products/new">
             제품 등록
           </Link>
-        }
+        )}
         description="보유한 제품별로 가장 먼저 써야 할 날짜를 계산하고, 오늘 먼저 써야 할 제품을 한눈에 보여줍니다."
         eyebrow="Dashboard"
         title="My beauty shelf"
@@ -126,7 +135,17 @@ export function DashboardPage() {
       {loadState === 'error' && <StatusMessage tone="error">{errorMessage}</StatusMessage>}
 
       {loadState === 'success' && dashboard && (
-        <>
+        isDashboardCompletelyEmpty ? (
+          <EmptyState
+            action={<Link className="button-link" to="/products/new">첫 제품 등록하기</Link>}
+            className="ui-empty-state--overview dashboard-empty-overview"
+            description="제품을 등록하면 사용기한과 우선 사용 순서를 한눈에 확인할 수 있어요."
+            helperText="유통기한과 개봉일을 기준으로 자동 계산됩니다."
+            icon={<span className="ui-empty-state__product-icon" />}
+            title="아직 등록된 제품이 없어요"
+          />
+        ) : (
+          <>
           <section className="dashboard-metric-grid" aria-label="대시보드 주요 지표">
             <MetricCard hint="보유 제품 기준" label="전체 제품" value={dashboard.totalProductCount} />
             <MetricCard hint="개봉 후 사용 중" label="사용중" tone="blush" value={dashboard.inUseUnitCount} />
@@ -260,7 +279,8 @@ export function DashboardPage() {
               </div>
             )}
           </section>
-        </>
+          </>
+        )
       )}
 
       {loadState === 'success' && !dashboard && (

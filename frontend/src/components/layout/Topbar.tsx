@@ -175,7 +175,7 @@ export function Topbar({ isSidebarOpen, onMenuClick }: TopbarProps) {
             <section className="notification-popover" aria-label="새 알림">
               <div className="notification-popover__header">
                 <h2>새 알림</h2>
-                <span>{unreadCount}개</span>
+                {unreadCount > 0 && <span>{unreadCount}개</span>}
               </div>
 
               {recentUnreadNotifications.length === 0 ? (
@@ -204,10 +204,12 @@ export function Topbar({ isSidebarOpen, onMenuClick }: TopbarProps) {
                 </div>
               )}
 
-              <div className="notification-popover__footer">
-                <button disabled={unreadCount === 0} type="button" onClick={() => void handleReadAll()}>
-                  모두 읽음
-                </button>
+              <div className={`notification-popover__footer ${unreadCount === 0 ? 'notification-popover__footer--single' : ''}`}>
+                {unreadCount > 0 && (
+                  <button type="button" onClick={() => void handleReadAll()}>
+                    모두 읽음
+                  </button>
+                )}
                 <button type="button" onClick={handleViewAll}>
                   모든 알림 보기
                 </button>
