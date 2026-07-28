@@ -272,7 +272,10 @@ public class KakaoChatbotService {
     private SkillResult connectionRequiredResult() {
         return new SkillResult(
             null,
-            "아직 BeautyShelf 계정과 연결되지 않았어요.\n웹앱에서 챗봇 연결 코드를 발급받은 뒤 `연결 코드` 형식으로 입력해 주세요."
+            "아직 BeautyShelf 계정과 연결되지 않았어요.\n"
+                + "웹앱에서 연결 코드를 발급받은 뒤,\n"
+                + "‘연결’ 다음에 한 칸을 띄우고 발급받은 코드를 입력해 주세요.\n\n"
+                + "예) 연결 ABC123"
         );
     }
 

@@ -112,12 +112,14 @@ public class KakaoChatbotServiceTest {
     }
 
     @Test
-    public void skillGuidesUnconnectedUser() {
+    public void skillGuidesUnconnectedUserWithTheExactConnectionFormat() {
         when(kakaoChatbotUserRepository.findByBotUserKeyAndActiveTrue("bot-user-1")).thenReturn(Optional.empty());
 
         KakaoSkillResponse response = kakaoChatbotService.handleSkill(skillRequest("bot-user-1", "임박 제품 알려줘"));
 
-        assertThat(simpleText(response)).contains("연결되지");
+        assertThat(simpleText(response)).contains("‘연결’ 다음에 한 칸");
+        assertThat(simpleText(response)).contains("예) 연결 ABC123");
+        assertThat(simpleText(response)).doesNotContain("`연결 코드`");
         assertThat(webButtonUrl(response)).isEqualTo("http://localhost:5173");
     }
 

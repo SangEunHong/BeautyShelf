@@ -128,7 +128,6 @@ export function ChatbotPage() {
   const [errorMessage, setErrorMessage] = useState('');
   const [loading, setLoading] = useState(true);
   const [issuingCode, setIssuingCode] = useState(false);
-  const [checkingConnection, setCheckingConnection] = useState(false);
   const [disconnectModalOpen, setDisconnectModalOpen] = useState(false);
   const [disconnecting, setDisconnecting] = useState(false);
   const [disconnectError, setDisconnectError] = useState('');
@@ -144,9 +143,9 @@ export function ChatbotPage() {
       : 'DISCONNECTED';
   const stateMeta = getStateMeta(connectionState);
   const selectedCommands = commandCategories.find((category) => category.id === selectedCategory) ?? commandCategories[0];
+  const connectionPhrase = connectionCode ? `연결 ${connectionCode}` : '';
 
-  const refreshProfile = useCallback(async (showSuccess = false) => {
-    setCheckingConnection(true);
+  const refreshProfile = useCallback(async () => {
     try {
       const nextProfile = await getUserProfile();
       setProfile(nextProfile);
@@ -154,14 +153,9 @@ export function ChatbotPage() {
         clearPendingCode(nextProfile.userId);
         setConnectionCode('');
         setExpiresAt('');
-        if (showSuccess) setMessage('카카오톡 챗봇 연결이 완료되었습니다.');
-      } else if (showSuccess) {
-        setMessage('아직 연결이 완료되지 않았습니다. 카카오톡 채널에서 연결 코드를 입력해 주세요.');
       }
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : '연결 상태를 확인하지 못했습니다. 잠시 후 다시 시도해 주세요.');
-    } finally {
-      setCheckingConnection(false);
     }
   }, []);
 
@@ -219,6 +213,12 @@ export function ChatbotPage() {
     };
   }, [connectionState, refreshProfile]);
 
+  useEffect(() => {
+    if (!message) return undefined;
+
+    const timeoutId = window.setTimeout(() => setMessage(''), 3000);
+    return () => window.clearTimeout(timeoutId);
+  }, [message]);
   useEffect(() => {
     if (!disconnectModalOpen) return undefined;
 
@@ -336,16 +336,20 @@ export function ChatbotPage() {
           <div className="chatbot-connection-card__heading">
             <div>
               <p className="ui-eyebrow">CONNECTION</p>
-              <h2>연결 상태</h2>
-              <p>연결 코드는 10분 동안 한 번만 사용할 수 있습니다.</p>
+              <h2>{connectionState === 'DISCONNECTED' ? '카카오톡과 연결하기' : connectionState === 'PENDING' ? '연결 코드를 발급했어요' : connectionState === 'EXPIRED' ? '연결 코드가 만료되었어요' : '카카오톡 연결 완료'}</h2>
+              <p>{connectionState === 'DISCONNECTED'
+                ? '카카오톡에서 제품 상태와 사용기한을 빠르게 확인할 수 있어요.'
+                : connectionState === 'PENDING'
+                  ? '카카오톡에 아래 문장을 그대로 입력해 주세요.'
+                  : connectionState === 'EXPIRED'
+                    ? '새 연결 코드를 발급해 다시 연결해 주세요.'
+                    : 'BeautyShelf 계정과 카카오톡 채널이 연결되어 있어요.'}</p>
             </div>
             <Badge tone={stateMeta.tone}>{stateMeta.label}</Badge>
           </div>
 
           {connectionState === 'DISCONNECTED' && (
             <div className="chatbot-connection-card__empty">
-              <strong>아직 연결된 카카오톡 계정이 없습니다.</strong>
-              <span>연결 코드를 발급한 뒤 카카오톡 채널에 입력해 주세요.</span>
               <Button disabled={issuingCode} onClick={() => void handleIssueCode()}>
                 {issuingCode ? '발급 중' : '연결 코드 발급'}
               </Button>
@@ -355,19 +359,16 @@ export function ChatbotPage() {
           {connectionState === 'PENDING' && (
             <div className="chatbot-connection-card__pending">
               <div className="chatbot-code-box">
-                <span>발급된 연결 코드</span>
-                <strong>{connectionCode}</strong>
+                <span>카카오톡 입력 문구</span>
+                <strong>{connectionPhrase}</strong>
                 <div>
                   <b>남은 시간 {formatRemainingTime(expiresAt, currentTime)}</b>
-                  <button onClick={() => void handleCopy(connectionCode, '연결 코드를 복사했습니다.')} type="button">코드 복사</button>
+                  <button onClick={() => void handleCopy(connectionPhrase, '연결 문구를 복사했습니다.')} type="button">연결 문구 복사</button>
                 </div>
               </div>
-              <p className="chatbot-security-notice">연결 코드는 1회만 사용할 수 있습니다. 다른 사람에게 공유하지 마세요.</p>
+              <p className="chatbot-security-notice">이 코드는 한 번만 사용할 수 있습니다.</p>
               <div className="chatbot-connection-card__actions">
                 <Button disabled={!channelUrl} onClick={handleOpenChannel} variant="kakao">카카오톡 채널 열기</Button>
-                <Button disabled={checkingConnection} onClick={() => void refreshProfile(true)} variant="secondary">
-                  {checkingConnection ? '확인 중' : '연결 완료 확인'}
-                </Button>
                 <Button disabled={issuingCode} onClick={() => void handleIssueCode()} variant="ghost">
                   {issuingCode ? '발급 중' : '새 코드 발급'}
                 </Button>
@@ -388,10 +389,12 @@ export function ChatbotPage() {
           {connectionState === 'CONNECTED' && (
             <div className="chatbot-connection-card__connected">
               <div>
-                <strong>정상 연결</strong>
-                <span>카카오톡 챗봇이 BeautyShelf 계정에 연결되어 있습니다.</span>
+                <strong>이제 카카오톡에서 제품 상태와 사용기한을 조회할 수 있습니다.</strong>
               </div>
-              <Button onClick={openDisconnectModal} ref={disconnectButtonRef} variant="danger">연결 해제</Button>
+              <div className="chatbot-connection-card__connected-actions">
+                <Button disabled={!channelUrl} onClick={handleOpenChannel} variant="kakao">카카오톡 채널 열기</Button>
+                <Button className="chatbot-disconnect-button" onClick={openDisconnectModal} ref={disconnectButtonRef} variant="ghost">연결 해제</Button>
+              </div>
             </div>
           )}
         </article>
@@ -443,13 +446,12 @@ export function ChatbotPage() {
             <div>
               <p className="ui-eyebrow">HOW IT WORKS</p>
               <h2>연결 방법</h2>
-              <p>코드를 발급한 뒤 카카오톡 채널에 <strong>연결 코드값</strong> 형식으로 입력해 주세요.</p>
+              <p>연결 코드를 발급한 뒤 카카오톡에 <strong>연결 ABC123</strong> 형식으로 입력해 주세요.</p>
             </div>
             <ol>
-              <li><span>1</span><div><strong>연결 코드 발급</strong><p>BeautyShelf에서 연결 코드를 발급합니다.</p></div></li>
-              <li><span>2</span><div><strong>카카오톡 채널 열기</strong><p>코드가 발급된 상태에서 채널을 엽니다.</p></div></li>
-              <li><span>3</span><div><strong>연결 코드 입력</strong><p>채팅창에 연결 코드와 함께 입력합니다.</p></div></li>
-              <li><span>4</span><div><strong>연결 완료 확인</strong><p>이 페이지에서 연결 완료 상태를 확인합니다.</p></div></li>
+              <li><span>1</span><div><strong>연결 코드 발급</strong><p>웹에서 연결 코드를 발급합니다.</p></div></li>
+              <li><span>2</span><div><strong>카카오톡 채널 열기</strong><p>카카오톡 채널을 열어 채팅을 시작합니다.</p></div></li>
+              <li><span>3</span><div><strong>연결 문구 입력</strong><p>‘연결 ABC123’처럼 연결 다음에 한 칸을 띄워 입력합니다.</p></div></li>
             </ol>
           </article>
         )}

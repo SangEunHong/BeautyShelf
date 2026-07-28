@@ -12641,3 +12641,67 @@ button,
   .ui-empty-state--overview .ui-empty-state__content p,
   .statistics-empty-overview p { font-size: 14px; max-width: 100%; }
 }
+/* Chatbot connection states: keep the current action clear without competing panels. */
+.chatbot-connection-card,
+.chatbot-guide-card,
+.chatbot-command-card {
+  border-radius: 18px;
+  box-shadow: none;
+  gap: 18px;
+  padding: 24px;
+}
+.chatbot-connection-card__heading { gap: 14px; }
+.chatbot-connection-card__heading > div > p { max-width: 440px; }
+.chatbot-connection-card__empty,
+.chatbot-connection-card__pending,
+.chatbot-connection-card__connected {
+  gap: 16px;
+  padding: 20px;
+}
+.chatbot-code-box > strong {
+  font-size: clamp(24px, 3vw, 32px);
+  letter-spacing: 0.02em;
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+}
+.chatbot-connection-card__connected {
+  align-items: start;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.chatbot-connection-card__connected > div > strong { display: block; line-height: 1.5; }
+.chatbot-connection-card__connected-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.chatbot-connection-card__connected-actions .ui-button { min-height: 42px; }
+.chatbot-disconnect-button {
+  border-color: #e4a8a8 !important;
+  color: #a84949 !important;
+}
+.chatbot-disconnect-button:hover,
+.chatbot-disconnect-button:focus-visible {
+  background: #fff4f4 !important;
+  border-color: #cc7b7b !important;
+}
+.chatbot-command-card { gap: 16px; }
+.chatbot-command-panel {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  gap: 14px;
+  padding: 0;
+}
+.chatbot-command-list button { border-radius: 12px; min-height: 44px; }
+.chatbot-command-panel__tip { margin-top: 2px !important; }
+@media (max-width: 767px) {
+  .chatbot-connection-card,
+  .chatbot-guide-card,
+  .chatbot-command-card { border-radius: 16px; padding: 20px 18px; }
+
+  .chatbot-connection-card__connected-actions,
+  .chatbot-connection-card__connected-actions .ui-button { width: 100%; }
+
+  .chatbot-code-box > strong { font-size: 24px; }
+}
