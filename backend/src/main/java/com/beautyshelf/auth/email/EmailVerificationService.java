@@ -26,6 +26,7 @@ public class EmailVerificationService {
     private final long expirationMinutes;
     private final long resendSeconds;
     private final int maxAttempts;
+    private final long signupValidMinutes;
 
     public EmailVerificationService(
         EmailVerificationCodeRepository emailVerificationCodeRepository,
@@ -34,7 +35,8 @@ public class EmailVerificationService {
         AccountRejoinCooldownService cooldownService,
         @Value("${app.email-verification.expiration-minutes:5}") long expirationMinutes,
         @Value("${app.email-verification.resend-seconds:60}") long resendSeconds,
-        @Value("${app.email-verification.max-attempts:5}") int maxAttempts
+        @Value("${app.email-verification.max-attempts:5}") int maxAttempts,
+        @Value("${app.email-verification.signup-valid-minutes:30}") long signupValidMinutes
     ) {
         this.emailVerificationCodeRepository = emailVerificationCodeRepository;
         this.userRepository = userRepository;
@@ -44,6 +46,7 @@ public class EmailVerificationService {
         this.expirationMinutes = expirationMinutes;
         this.resendSeconds = resendSeconds;
         this.maxAttempts = maxAttempts;
+        this.signupValidMinutes = signupValidMinutes;
     }
 
     @Transactional
@@ -207,7 +210,7 @@ public class EmailVerificationService {
             );
         }
 
-        verificationCode.markVerified(now);
+        verificationCode.markVerified(now, purpose == EmailVerificationPurpose.SIGNUP ? signupValidMinutes : 0);
         return verificationCode;
     }
 

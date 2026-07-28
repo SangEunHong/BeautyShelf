@@ -74,6 +74,7 @@ app:
     expiration-minutes: ${EMAIL_VERIFICATION_EXPIRATION_MINUTES:5}
     resend-seconds: ${EMAIL_VERIFICATION_RESEND_SECONDS:60}
     max-attempts: ${EMAIL_VERIFICATION_MAX_ATTEMPTS:5}
+    signup-valid-minutes: ${EMAIL_VERIFICATION_SIGNUP_VALID_MINUTES:30}
     from: ${MAIL_FROM:no-reply@beautyshelf.local}
     from-name: ${MAIL_FROM_NAME:BeautyShelf}
     log-code: ${EMAIL_VERIFICATION_LOG_CODE:false}

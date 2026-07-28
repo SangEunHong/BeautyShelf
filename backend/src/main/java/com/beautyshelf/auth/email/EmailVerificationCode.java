@@ -50,6 +50,9 @@ public class EmailVerificationCode {
     @Column(name = "used_at")
     private LocalDateTime usedAt;
 
+    @Column(name = "signup_valid_until")
+    private LocalDateTime signupValidUntil;
+
     protected EmailVerificationCode() {
     }
 
@@ -97,9 +100,20 @@ public class EmailVerificationCode {
         attemptCount++;
     }
 
-    public void markVerified(LocalDateTime now) {
+    public boolean isSignupValid(LocalDateTime now) {
+        return purpose == EmailVerificationPurpose.SIGNUP
+            && verifiedAt != null
+            && signupValidUntil != null
+            && signupValidUntil.isAfter(now)
+            && !used;
+    }
+
+    public void markVerified(LocalDateTime now, long signupValidMinutes) {
         verified = true;
         verifiedAt = now;
+        if (purpose == EmailVerificationPurpose.SIGNUP) {
+            signupValidUntil = now.plusMinutes(signupValidMinutes);
+        }
     }
 
     public void markUsed(LocalDateTime now) {

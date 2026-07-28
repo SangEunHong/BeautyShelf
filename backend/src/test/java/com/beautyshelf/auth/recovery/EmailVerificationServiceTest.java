@@ -32,7 +32,8 @@ class EmailVerificationServiceTest {
         cooldownService,
         5,
         60,
-        5
+        5,
+        30
     );
 
     @Test

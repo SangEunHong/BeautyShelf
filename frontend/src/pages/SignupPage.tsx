@@ -1,4 +1,4 @@
-import { FormEvent, useState } from 'react';
+import { FormEvent, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { getKakaoLoginUrl, sendSignupEmailVerification, signup, verifySignupEmailVerification } from '../api/authApi';
 import { AuthLayout } from '../components/auth/AuthLayout';
@@ -73,12 +73,37 @@ export function SignupPage() {
   const [verificationEmail, setVerificationEmail] = useState('');
   const [emailVerified, setEmailVerified] = useState(false);
   const [verificationMessage, setVerificationMessage] = useState('');
+  const [verificationExpiresAt, setVerificationExpiresAt] = useState<number | null>(null);
+  const [verificationNow, setVerificationNow] = useState(() => Date.now());
   const [errorMessage, setErrorMessage] = useState('');
   const [fieldErrors, setFieldErrors] = useState<SignupFormErrors>({});
   const [submitting, setSubmitting] = useState(false);
   const [sendingVerification, setSendingVerification] = useState(false);
   const [verifyingCode, setVerifyingCode] = useState(false);
 
+
+  useEffect(() => {
+    if (emailVerified || verificationExpiresAt === null) {
+      return;
+    }
+
+    const updateRemainingTime = () => {
+      const now = Date.now();
+      setVerificationNow(now);
+      if (now >= verificationExpiresAt) {
+        setVerificationExpiresAt(null);
+        setFieldErrors((current) => ({ ...current, verificationCode: '인증번호가 만료되었습니다.' }));
+      }
+    };
+
+    updateRemainingTime();
+    const intervalId = window.setInterval(updateRemainingTime, 1000);
+    return () => window.clearInterval(intervalId);
+  }, [emailVerified, verificationExpiresAt]);
+
+  const remainingVerificationSeconds = verificationExpiresAt === null
+    ? 0
+    : Math.max(0, Math.ceil((verificationExpiresAt - verificationNow) / 1000));
   const allAgreed = termsAgreed && privacyAgreed && marketingAgreed;
 
   function handleAllAgreedChange(checked: boolean) {
@@ -121,6 +146,8 @@ export function SignupPage() {
       const response = await sendSignupEmailVerification(trimmedEmail);
       setVerificationEmail(trimmedEmail.toLowerCase());
       setVerificationMessage(response.message || '인증번호를 보냈어요. 5분 안에 입력해주세요.');
+      setVerificationExpiresAt(Date.now() + 5 * 60 * 1000);
+      setVerificationNow(Date.now());
       setFieldErrors((current) => ({
         ...current,
         email: undefined,
@@ -302,6 +329,7 @@ export function SignupPage() {
               {emailVerified ? '인증 완료' : verifyingCode ? '확인 중' : '인증 확인'}
             </button>
           </div>
+          {!emailVerified && verificationExpiresAt !== null && <span className="email-verification__status">남은 시간 {Math.floor(remainingVerificationSeconds / 60)}:{String(remainingVerificationSeconds % 60).padStart(2, '0')}</span>}
           {fieldErrors.verificationCode && <span className="auth-field-error">{fieldErrors.verificationCode}</span>}
           {fieldErrors.emailVerification && <span className="auth-field-error">{fieldErrors.emailVerification}</span>}
           {verificationMessage && (
