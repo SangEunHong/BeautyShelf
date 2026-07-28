@@ -97,6 +97,34 @@ public class KakaoChatbotServiceTest {
     }
 
     @Test
+    public void skillGuidesWhenConnectionCodeIsMissing() {
+        KakaoSkillResponse response = kakaoChatbotService.handleSkill(skillRequest("bot-user-1", "연결"));
+
+        assertThat(simpleText(response)).contains("‘연결’ 다음에 한 칸");
+        assertThat(simpleText(response)).contains("예) 연결 ABC123");
+    }
+
+    @Test
+    public void skillGuidesMalformedConnectionCommand() {
+        when(kakaoChatbotUserRepository.findByBotUserKeyAndActiveTrue("bot-user-1")).thenReturn(Optional.empty());
+
+        KakaoSkillResponse response = kakaoChatbotService.handleSkill(skillRequest("bot-user-1", "연결코드 ABC123"));
+
+        assertThat(simpleText(response)).contains("‘연결’ 다음에 한 칸");
+        assertThat(simpleText(response)).contains("예) 연결 ABC123");
+    }
+
+    @Test
+    public void skillValidatesProvidedConnectionCodeInsteadOfShowingTheGuide() {
+        when(connectionCodeRepository.findByCode("ABC123")).thenReturn(Optional.empty());
+
+        KakaoSkillResponse response = kakaoChatbotService.handleSkill(skillRequest("bot-user-1", "연결 ABC123"));
+
+        assertThat(simpleText(response)).contains("올바르지 않거나 만료");
+        assertThat(simpleText(response)).doesNotContain("예) 연결 ABC123");
+    }
+
+    @Test
     public void skillRejectsExpiredConnectionCode() {
         User user = userWithId(10L);
         ChatbotConnectionCode code = new ChatbotConnectionCode(
@@ -112,10 +140,10 @@ public class KakaoChatbotServiceTest {
     }
 
     @Test
-    public void skillGuidesUnconnectedUserWithTheExactConnectionFormat() {
+    public void skillGuidesUnconnectedProductListRequestWithTheExactConnectionFormat() {
         when(kakaoChatbotUserRepository.findByBotUserKeyAndActiveTrue("bot-user-1")).thenReturn(Optional.empty());
 
-        KakaoSkillResponse response = kakaoChatbotService.handleSkill(skillRequest("bot-user-1", "임박 제품 알려줘"));
+        KakaoSkillResponse response = kakaoChatbotService.handleSkill(skillRequest("bot-user-1", "내 제품 목록"));
 
         assertThat(simpleText(response)).contains("‘연결’ 다음에 한 칸");
         assertThat(simpleText(response)).contains("예) 연결 ABC123");

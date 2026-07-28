@@ -223,7 +223,7 @@ public class KakaoChatbotService {
 
         String code = extractConnectionCode(utterance);
         if (!StringUtils.hasText(code)) {
-            return new SkillResult(null, "연결 코드를 함께 입력해 주세요. 예: 연결 A7K29P");
+            return new SkillResult(null, connectionGuideMessage());
         }
 
         LocalDateTime now = now();
@@ -270,13 +270,13 @@ public class KakaoChatbotService {
     }
 
     private SkillResult connectionRequiredResult() {
-        return new SkillResult(
-            null,
-            "아직 BeautyShelf 계정과 연결되지 않았어요.\n"
-                + "웹앱에서 연결 코드를 발급받은 뒤,\n"
-                + "‘연결’ 다음에 한 칸을 띄우고 발급받은 코드를 입력해 주세요.\n\n"
-                + "예) 연결 ABC123"
-        );
+        return new SkillResult(null, connectionGuideMessage());
+    }
+
+    private String connectionGuideMessage() {
+        return "웹앱에서 연결 코드를 발급받은 뒤,\n"
+            + "‘연결’ 다음에 한 칸을 띄우고 발급받은 코드를 입력해 주세요.\n\n"
+            + "예) 연결 ABC123";
     }
 
     private SkillResult registrationGuide(User user) {
