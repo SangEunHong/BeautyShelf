@@ -38,7 +38,7 @@ public class ProductImageService {
         Product product = getOwnedProduct(userId, productId);
         product.updateImage(
             request.imageUrl().trim(),
-            ProductImageSourceType.NAVER,
+            ProductImageSourceType.KAKAO,
             blankToNull(request.sourceUrl()),
             blankToNull(request.productId())
         );

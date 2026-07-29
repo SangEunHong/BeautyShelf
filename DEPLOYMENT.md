@@ -73,11 +73,12 @@ TCP proxy URL. Flyway runs at startup and JPA uses `ddl-auto=validate`.
 | `ACCOUNT_WITHDRAWAL_HMAC_SECRET` | Railway backend | Yes | Independent secret, at least 32 characters | `[REDACTED]` | Never |
 | `FRONTEND_ORIGIN` | Railway backend | No | Vercel origins, comma-separated | `https://your-frontend.vercel.app` | Yes |
 | `WEB_APP_URL` | Railway backend | No | Production frontend origin | `https://your-frontend.vercel.app` | Yes |
-| `KAKAO_REST_API_KEY` | Railway backend | Sensitive | Kakao Developers | `[REDACTED]` | Do not expose here |
+| `KAKAO_REST_API_KEY` | Railway backend | Sensitive | Kakao Developers; Kakao login and image search | `[REDACTED]` | Do not expose here |
+| `KAKAO_IMAGE_SEARCH_BASE_URL` | Railway backend | No | Optional Kakao API override | `https://dapi.kakao.com` | No |
 | `KAKAO_CLIENT_SECRET` | Railway backend | Yes | Kakao Developers | `[REDACTED]` | Never |
 | `KAKAO_REDIRECT_URI` | Railway backend | No | Frontend callback URL | `https://your-frontend.vercel.app/auth/kakao/callback` | Yes |
-| `NAVER_CLIENT_ID` | Railway backend | Sensitive | Naver Developers | `[REDACTED]` | Never |
-| `NAVER_CLIENT_SECRET` | Railway backend | Yes | Naver Developers | `[REDACTED]` | Never |
+| `NAVER_CLIENT_ID` | Railway backend | Deprecated sensitive | Legacy image search; remove after Kakao search validation | `[REDACTED]` | Never |
+| `NAVER_CLIENT_SECRET` | Railway backend | Deprecated secret | Legacy image search; remove after Kakao search validation | `[REDACTED]` | Never |
 | `MAIL_HOST` | Railway backend | No | Mail provider | `smtp.example.com` | No |
 | `MAIL_PORT` | Railway backend | No | Mail provider | `587` | No |
 | `MAIL_USERNAME` | Railway backend | Yes | Mail provider | `[REDACTED]` | Never |
@@ -93,10 +94,11 @@ TCP proxy URL. Flyway runs at startup and JPA uses `ddl-auto=validate`.
 | `VITE_API_BASE_URL` | Vercel frontend | No | Railway public backend URL | `https://your-backend.up.railway.app` | Yes |
 
 Seal secrets in Railway after validation. Keep
-`EMAIL_VERIFICATION_LOG_CODE=false` in production. Naver credentials are
-optional for startup, but image candidate search returns no results without
-them. Mail variables are required for real signup and password-recovery email
-delivery. If `ADMIN_BOOTSTRAP_ENABLED=true`, supply all admin values once,
+`EMAIL_VERIFICATION_LOG_CODE=false` in production. Kakao image search reuses
+`KAKAO_REST_API_KEY`; it fails with a clear service error if the key is missing
+or Kakao is unavailable. Keep any existing Railway `NAVER_*` variables until
+Kakao image candidate search has been validated, then remove them. Mail variables
+are required for real signup and password-recovery email delivery. If `ADMIN_BOOTSTRAP_ENABLED=true`, supply all admin values once,
 confirm creation, then disable it.
 
 ## Vercel frontend
@@ -156,7 +158,7 @@ normalized and wildcard origins are rejected.
 ## Product images
 
 BeautyShelf does not upload image bytes to the backend filesystem. It stores an
-external URL in MySQL, selected from Naver Shopping or entered directly.
+external URL in MySQL, selected from Kakao Image Search or entered directly.
 Railway redeploys therefore do not delete product image data.
 
 Remote images can still expire, reject hotlinking, change, or disappear.

@@ -54,12 +54,8 @@ app:
   jwt:
     secret: ${JWT_SECRET:}
     expiration-millis: ${JWT_EXPIRATION_MILLIS:3600000}
-  naver:
-    shopping:
-      client-id: ${NAVER_CLIENT_ID:}
-      client-secret: ${NAVER_CLIENT_SECRET:}
-      base-url: ${NAVER_SHOPPING_BASE_URL:https://openapi.naver.com}
   kakao:
+    image-search-base-url: ${KAKAO_IMAGE_SEARCH_BASE_URL:https://dapi.kakao.com}
     rest-api-key: ${KAKAO_REST_API_KEY:}
     client-secret: ${KAKAO_CLIENT_SECRET:}
     redirect-uri: ${KAKAO_REDIRECT_URI:http://localhost:5173/auth/kakao/callback}

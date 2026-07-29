@@ -788,7 +788,7 @@ export function ProductDetailPage() {
             <div>
               <p className="product-detail-section-kicker">Image</p>
               <h2>대표 이미지</h2>
-              <p>네이버 쇼핑 후보 또는 직접 이미지 URL을 대표 이미지로 저장합니다.</p>
+              <p>카카오 이미지 후보 또는 직접 이미지 URL을 대표 이미지로 저장합니다.</p>
             </div>
             <button disabled={isSearchingImages} type="button" onClick={handleSearchImages}>
               후보 검색
@@ -799,7 +799,11 @@ export function ProductDetailPage() {
             <div className="product-image-preview">
               <img alt={product.productName} src={product.imageUrl} />
               <div>
-                <p>{product.imageSourceType === 'DIRECT' ? '직접 등록 이미지' : '네이버 쇼핑 후보 이미지'}</p>
+                <p>{product.imageSourceType === 'DIRECT'
+                  ? '직접 등록 이미지'
+                  : product.imageSourceType === 'NAVER'
+                    ? '네이버 쇼핑 후보 이미지'
+                    : '카카오 이미지 후보'}</p>
                 {product.imageSourceUrl && (
                   <a href={product.imageSourceUrl} rel="noreferrer" target="_blank">
                     출처 보기
@@ -824,7 +828,7 @@ export function ProductDetailPage() {
           {isSearchingImages && lastImageSearchText && (
             <div className="dashboard-empty-state product-detail-image-empty product-detail-image-searching">
               <h3>"{lastImageSearchText}" 이미지 검색중..</h3>
-              <p>네이버 쇼핑에서 대표 이미지 후보를 찾고 있습니다.</p>
+              <p>카카오에서 대표 이미지 후보를 찾고 있습니다.</p>
             </div>
           )}
 
@@ -998,7 +1002,7 @@ export function ProductDetailPage() {
             <section className="product-image-modal__candidates" aria-labelledby="product-image-candidates-title">
               <div className="product-image-modal__section-heading">
                 <div>
-                  <h3 id="product-image-candidates-title">네이버 쇼핑 후보 이미지</h3>
+                  <h3 id="product-image-candidates-title">카카오 이미지 후보</h3>
                   <p>제품명과 브랜드를 기준으로 기존 검색어를 사용합니다.</p>
                 </div>
                 <Button ref={imageModalSearchRef} disabled={isSearchingImages || isSavingImage} size="sm" variant="secondary" onClick={handleSearchImages}>

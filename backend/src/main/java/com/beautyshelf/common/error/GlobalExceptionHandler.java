@@ -7,6 +7,7 @@ import com.beautyshelf.auth.email.EmailVerificationException;
 import com.beautyshelf.notification.NotificationNotFoundException;
 import com.beautyshelf.category.InactiveCategoryException;
 import com.beautyshelf.product.ProductNotFoundException;
+import com.beautyshelf.productimage.ProductImageSearchException;
 import com.beautyshelf.product.ProductUnitNotFoundException;
 import com.beautyshelf.security.AccountStatusException;
 import com.beautyshelf.withdrawal.RejoinCooldownActiveException;
@@ -110,6 +111,12 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(AccountStatusException.class)
     public ResponseEntity<ApiResponse<Void>> handleAccountStatus(AccountStatusException exception) {
         return ResponseEntity.status(HttpStatus.FORBIDDEN)
+            .body(ApiResponse.error(ApiError.of(exception.getCode(), exception.getMessage())));
+    }
+
+    @ExceptionHandler(ProductImageSearchException.class)
+    public ResponseEntity<ApiResponse<Void>> handleProductImageSearch(ProductImageSearchException exception) {
+        return ResponseEntity.status(exception.getStatus())
             .body(ApiResponse.error(ApiError.of(exception.getCode(), exception.getMessage())));
     }
 
