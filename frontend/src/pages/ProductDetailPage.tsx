@@ -835,16 +835,12 @@ export function ProductDetailPage() {
           {!isSearchingImages && imageCandidates.length > 0 && (
             <div className="image-candidate-grid">
               {imageCandidates.map((candidate) => (
-                <button
-                  className="image-candidate"
+                <ImageCandidateCard
+                  candidate={candidate}
                   key={`${candidate.productId}-${candidate.imageUrl}`}
-                  type="button"
-                  onClick={() => handleSelectImage(candidate)}
-                >
-                  <img alt={candidate.title} src={candidate.imageUrl} />
-                  <span>{candidate.title}</span>
-                  <small>점수 {candidate.score}</small>
-                </button>
+                  selected={selectedImageCandidate?.imageUrl === candidate.imageUrl}
+                  onSelect={handleSelectImage}
+                />
               ))}
             </div>
           )}

@@ -1,8 +1,10 @@
 package com.beautyshelf.productimage;
 
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import org.springframework.util.StringUtils;
 
 public record ProductImageSearchQuery(
@@ -12,6 +14,30 @@ public record ProductImageSearchQuery(
 ) {
 
     public String toKakaoImageSearchText() {
+        List<String> searchTexts = toKakaoImageSearchTexts();
+        return searchTexts.isEmpty() ? "" : searchTexts.get(0);
+    }
+
+    public List<String> toKakaoImageSearchTexts() {
+        String baseText = baseSearchText();
+        if (!StringUtils.hasText(baseText)) {
+            return List.of();
+        }
+
+        Set<String> searchTexts = new LinkedHashSet<>();
+        searchTexts.add(baseText + " 제품 이미지");
+        searchTexts.add(baseText + " 공식");
+        searchTexts.add(baseText + " 올리브영");
+        searchTexts.add(baseText + " 화장품");
+        return List.copyOf(searchTexts);
+    }
+
+    public String displayName() {
+        String product = normalizeWhitespace(productName);
+        return StringUtils.hasText(product) ? product : normalizeWhitespace(brand);
+    }
+
+    private String baseSearchText() {
         String normalizedBrand = normalizeWhitespace(brand);
         String normalizedProductName = normalizeWhitespace(productName);
         List<String> terms = new ArrayList<>();
@@ -27,16 +53,7 @@ public record ProductImageSearchQuery(
                 terms.add(normalizedProductName);
             }
         }
-        if (!terms.isEmpty()) {
-            terms.add("화장품");
-        }
-
         return String.join(" ", terms);
-    }
-
-    public String displayName() {
-        String product = normalizeWhitespace(productName);
-        return StringUtils.hasText(product) ? product : normalizeWhitespace(brand);
     }
 
     private String normalizeWhitespace(String value) {

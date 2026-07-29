@@ -28,7 +28,7 @@ public class KakaoImageSearchApiClientTest {
             assertThat(URLDecoder.decode(parameters.getFirst("query"), StandardCharsets.UTF_8)).isEqualTo("Rom&nd \uD654\uC7A5\uD488");
             assertThat(parameters.getFirst("sort")).isEqualTo("accuracy");
             assertThat(parameters.getFirst("page")).isEqualTo("1");
-            assertThat(parameters.getFirst("size")).isEqualTo("10");
+            assertThat(parameters.getFirst("size")).isEqualTo("30");
         }).andRespond(withSuccess(
             """
                 {"meta": {}, "documents": [{

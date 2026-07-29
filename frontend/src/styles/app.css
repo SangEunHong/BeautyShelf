@@ -2892,6 +2892,20 @@ tr:last-child td {
   object-fit: cover;
   width: 100%;
 }
+.image-candidate-card__fallback {
+  align-items: center;
+  aspect-ratio: 1;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+  color: var(--color-muted);
+  display: flex;
+  font-size: 12px;
+  justify-content: center;
+  line-height: 1.4;
+  padding: 16px;
+  text-align: center;
+}
 
 .image-candidate-card span {
   font-size: 13px;

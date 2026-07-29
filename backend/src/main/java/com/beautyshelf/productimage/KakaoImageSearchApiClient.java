@@ -21,7 +21,7 @@ public class KakaoImageSearchApiClient implements KakaoImageSearchClient {
     private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(5);
     private static final Duration READ_TIMEOUT = Duration.ofSeconds(8);
     private static final int PAGE = 1;
-    private static final int SIZE = 10;
+    private static final int SIZE = 30;
 
     private final RestClient restClient;
     private final String restApiKey;

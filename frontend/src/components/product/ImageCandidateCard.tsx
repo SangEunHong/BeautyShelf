@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { ProductImageCandidate } from '../../api/productImageApi';
 
 type ImageCandidateCardProps = {
@@ -7,6 +8,8 @@ type ImageCandidateCardProps = {
 };
 
 export function ImageCandidateCard({ candidate, onSelect, selected }: ImageCandidateCardProps) {
+  const [imageFailed, setImageFailed] = useState(false);
+
   return (
     <button
       className={selected ? 'image-candidate-card is-selected' : 'image-candidate-card'}
@@ -14,12 +17,15 @@ export function ImageCandidateCard({ candidate, onSelect, selected }: ImageCandi
       type="button"
       onClick={() => onSelect(candidate)}
     >
-      <img alt={candidate.title} src={candidate.imageUrl} />
+      {imageFailed ? (
+        <div className="image-candidate-card__fallback" role="img" aria-label="이미지를 불러올 수 없음">
+          이미지를 불러올 수 없어요
+        </div>
+      ) : (
+        <img alt="" src={candidate.imageUrl} onError={() => setImageFailed(true)} />
+      )}
       <span>{candidate.title}</span>
-      <small>
-        점수 {candidate.score}
-        {candidate.mallName ? ` · ${candidate.mallName}` : ''}
-      </small>
+      {candidate.mallName && <small>{candidate.mallName}</small>}
       {selected && <em>선택됨</em>}
     </button>
   );

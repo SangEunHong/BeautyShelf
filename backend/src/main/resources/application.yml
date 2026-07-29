@@ -56,6 +56,7 @@ app:
     expiration-millis: ${JWT_EXPIRATION_MILLIS:3600000}
   kakao:
     image-search-base-url: ${KAKAO_IMAGE_SEARCH_BASE_URL:https://dapi.kakao.com}
+    image-search-trusted-domains: ${KAKAO_IMAGE_SEARCH_TRUSTED_DOMAINS:oliveyoung.co.kr}
     rest-api-key: ${KAKAO_REST_API_KEY:}
     client-secret: ${KAKAO_CLIENT_SECRET:}
     redirect-uri: ${KAKAO_REDIRECT_URI:http://localhost:5173/auth/kakao/callback}
