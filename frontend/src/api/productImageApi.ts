@@ -21,6 +21,10 @@ export type ProductImageUrlRequest = {
   sourceUrl?: string | null;
 };
 
+export type ProductImageUrlValidationResponse = {
+  valid: boolean;
+};
+
 export function getImageCandidates(brand: string, productName: string, shadeName: string) {
   const params = new URLSearchParams();
   if (brand) {
@@ -34,6 +38,9 @@ export function getImageCandidates(brand: string, productName: string, shadeName
   return getApi<ProductImageCandidate[]>(`/api/product-images/candidates?${params.toString()}`);
 }
 
+export function validateProductImageUrl(request: ProductImageUrlRequest) {
+  return postApi<ProductImageUrlValidationResponse, ProductImageUrlRequest>('/api/product-images/validate-url', request);
+}
 export function selectProductImage(productId: number, request: ProductImageSelectRequest) {
   return postApi<ProductDetail, ProductImageSelectRequest>(`/api/products/${productId}/image/select`, request);
 }

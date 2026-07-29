@@ -17,20 +17,28 @@ public class ProductImageService {
     private final ProductImageProvider productImageProvider;
     private final ProductRepository productRepository;
     private final AcquisitionEventRepository acquisitionEventRepository;
+    private final ProductImageUrlVerifier imageUrlVerifier;
 
     public ProductImageService(
         ProductImageProvider productImageProvider,
         ProductRepository productRepository,
-        AcquisitionEventRepository acquisitionEventRepository
+        AcquisitionEventRepository acquisitionEventRepository,
+        ProductImageUrlVerifier imageUrlVerifier
     ) {
         this.productImageProvider = productImageProvider;
         this.productRepository = productRepository;
         this.acquisitionEventRepository = acquisitionEventRepository;
+        this.imageUrlVerifier = imageUrlVerifier;
     }
 
     @Transactional(readOnly = true)
     public List<ProductImageCandidateResponse> findCandidates(String brand, String productName, String shadeName) {
         return productImageProvider.findCandidates(new ProductImageSearchQuery(brand, productName, shadeName));
+    }
+
+    public ProductImageUrlValidationResponse validateDirectUrl(ProductImageUrlRequest request) {
+        validateImageUrl(request.imageUrl());
+        return new ProductImageUrlValidationResponse(true);
     }
 
     @Transactional
@@ -49,6 +57,7 @@ public class ProductImageService {
     @Transactional
     public ProductDetailResponse registerDirectUrl(Long userId, Long productId, ProductImageUrlRequest request) {
         Product product = getOwnedProduct(userId, productId);
+        validateImageUrl(request.imageUrl());
         product.updateImage(
             request.imageUrl().trim(),
             ProductImageSourceType.DIRECT,
@@ -57,6 +66,13 @@ public class ProductImageService {
         );
 
         return ProductDetailResponse.from(product, isRepurchaseProduct(product));
+    }
+
+    private void validateImageUrl(String imageUrl) {
+        ProductImageUrlVerificationResult result = imageUrlVerifier.verify(imageUrl);
+        if (!result.isValid()) {
+            throw ProductImageUrlValidationException.from(result);
+        }
     }
 
     private Product getOwnedProduct(Long userId, Long productId) {

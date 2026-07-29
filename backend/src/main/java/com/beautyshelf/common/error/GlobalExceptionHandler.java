@@ -8,6 +8,7 @@ import com.beautyshelf.notification.NotificationNotFoundException;
 import com.beautyshelf.category.InactiveCategoryException;
 import com.beautyshelf.product.ProductNotFoundException;
 import com.beautyshelf.productimage.ProductImageSearchException;
+import com.beautyshelf.productimage.ProductImageUrlValidationException;
 import com.beautyshelf.product.ProductUnitNotFoundException;
 import com.beautyshelf.security.AccountStatusException;
 import com.beautyshelf.withdrawal.RejoinCooldownActiveException;
@@ -114,6 +115,11 @@ public class GlobalExceptionHandler {
             .body(ApiResponse.error(ApiError.of(exception.getCode(), exception.getMessage())));
     }
 
+    @ExceptionHandler(ProductImageUrlValidationException.class)
+    public ResponseEntity<ApiResponse<Void>> handleProductImageUrlValidation(ProductImageUrlValidationException exception) {
+        return ResponseEntity.badRequest()
+            .body(ApiResponse.error(ApiError.of(exception.getCode(), exception.getMessage())));
+    }
     @ExceptionHandler(ProductImageSearchException.class)
     public ResponseEntity<ApiResponse<Void>> handleProductImageSearch(ProductImageSearchException exception) {
         return ResponseEntity.status(exception.getStatus())

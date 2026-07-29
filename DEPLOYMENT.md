@@ -75,7 +75,9 @@ TCP proxy URL. Flyway runs at startup and JPA uses `ddl-auto=validate`.
 | `WEB_APP_URL` | Railway backend | No | Production frontend origin | `https://your-frontend.vercel.app` | Yes |
 | `KAKAO_REST_API_KEY` | Railway backend | Sensitive | Kakao Developers; Kakao login and image search | `[REDACTED]` | Do not expose here |
 | `KAKAO_IMAGE_SEARCH_BASE_URL` | Railway backend | No | Optional Kakao API override | `https://dapi.kakao.com` | No |
-| `KAKAO_IMAGE_SEARCH_TRUSTED_DOMAINS` | Railway backend | No | Comma-separated trusted image source domains | `oliveyoung.co.kr,shop.example.com` | No |
+| `KAKAO_IMAGE_SEARCH_TRUSTED_DOMAINS` | Railway backend | No | Comma-separated trusted image source domains | `oliveyoung.co.kr,amoremall.com` | No |
+| `KAKAO_IMAGE_SEARCH_BLOCKED_DOMAINS` | Railway backend | No | Comma-separated editorial or community domains excluded from image candidates | `wkorea.com,vogue.co.kr` | No |
+| `KAKAO_IMAGE_SEARCH_BLOCKED_SOURCES` | Railway backend | No | Comma-separated normalized source names excluded from image candidates | `wkorea,vogue` | No |
 | `KAKAO_CLIENT_SECRET` | Railway backend | Yes | Kakao Developers | `[REDACTED]` | Never |
 | `KAKAO_REDIRECT_URI` | Railway backend | No | Frontend callback URL | `https://your-frontend.vercel.app/auth/kakao/callback` | Yes |
 | `NAVER_CLIENT_ID` | Railway backend | Deprecated sensitive | Legacy image search; remove after Kakao search validation | `[REDACTED]` | Never |

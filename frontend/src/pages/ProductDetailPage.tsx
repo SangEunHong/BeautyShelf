@@ -22,6 +22,7 @@ import {
   registerProductImageUrl,
   selectProductImage,
 } from '../api/productImageApi';
+import { DirectImageUrlInput } from '../components/product/DirectImageUrlInput';
 import { ImageCandidateCard } from '../components/product/ImageCandidateCard';
 import { ProductImage } from '../components/product/ProductImage';
 import { ProductUnitCard } from '../components/product/ProductUnitCard';
@@ -130,13 +131,13 @@ export function ProductDetailPage() {
   });
   const [imageCandidates, setImageCandidates] = useState<ProductImageCandidate[]>([]);
   const [directImageUrl, setDirectImageUrl] = useState('');
+  const [validatedDirectImageUrl, setValidatedDirectImageUrl] = useState<string | null>(null);
   const [isSearchingImages, setIsSearchingImages] = useState(false);
   const [hasSearchedImages, setHasSearchedImages] = useState(false);
   const [lastImageSearchText, setLastImageSearchText] = useState('');
   const [isImageModalOpen, setIsImageModalOpen] = useState(false);
   const [selectedImageCandidate, setSelectedImageCandidate] = useState<ProductImageCandidate | null>(null);
   const [imageModalError, setImageModalError] = useState('');
-  const [imagePreviewError, setImagePreviewError] = useState('');
   const [isSavingImage, setIsSavingImage] = useState(false);
   const [selectedDisplayUnitId, setSelectedDisplayUnitId] = useState<number | null>(null);
   const [highlightedUnitId, setHighlightedUnitId] = useState<number | null>(null);
@@ -418,11 +419,11 @@ export function ProductDetailPage() {
   function openImageModal() {
     setSelectedImageCandidate(null);
     setDirectImageUrl('');
+    setValidatedDirectImageUrl(null);
     setImageCandidates([]);
     setHasSearchedImages(false);
     setLastImageSearchText('');
     setImageModalError('');
-    setImagePreviewError('');
     setIsImageModalOpen(true);
   }
 
@@ -437,7 +438,7 @@ export function ProductDetailPage() {
   function handleImageCandidateSelect(candidate: ProductImageCandidate) {
     setSelectedImageCandidate(candidate);
     setDirectImageUrl('');
-    setImagePreviewError('');
+    setValidatedDirectImageUrl(null);
   }
 
   async function handleImageSave() {
@@ -450,13 +451,9 @@ export function ProductDetailPage() {
       return;
     }
 
-    if (!selectedImageCandidate) {
-      try {
-        new URL(imageUrl);
-      } catch {
-        setImageModalError('올바른 이미지 URL을 입력해 주세요.');
-        return;
-      }
+    if (!selectedImageCandidate && validatedDirectImageUrl !== imageUrl) {
+      setImageModalError('직접 입력한 이미지 주소를 먼저 확인해 주세요.');
+      return;
     }
 
     setIsSavingImage(true);
@@ -987,7 +984,7 @@ export function ProductDetailPage() {
             <div className="product-image-modal__header">
               <p className="product-detail-section-kicker">Product image</p>
               <h2 id="product-image-modal-title">{product.imageUrl ? '대표 이미지 수정' : '대표 이미지 등록'}</h2>
-              <p id="product-image-modal-description">후보 이미지를 선택하거나 직접 이미지 URL을 입력한 뒤 저장해 주세요.</p>
+              <p id="product-image-modal-description">후보 이미지를 선택하거나 이미지 파일 자체의 주소를 확인한 뒤 저장해 주세요.</p>
             </div>
 
             <section className="product-image-modal__current" aria-label="현재 대표 이미지">
@@ -1008,7 +1005,11 @@ export function ProductDetailPage() {
 
               {isSearchingImages && <p className="product-image-modal__hint" aria-live="polite">"{lastImageSearchText}" 이미지 후보를 찾고 있습니다.</p>}
               {!isSearchingImages && imageCandidates.length > 0 && (
-                <div className="image-candidate-grid product-image-modal__candidate-grid">
+                <>
+                  {imageCandidates.length < 3 && (
+                    <p className="image-candidate-count">조건에 맞는 후보 {imageCandidates.length}개를 찾았어요.</p>
+                  )}
+                  <div className="image-candidate-grid product-image-modal__candidate-grid">
                   {imageCandidates.map((candidate) => (
                     <ImageCandidateCard
                       candidate={candidate}
@@ -1017,49 +1018,33 @@ export function ProductDetailPage() {
                       onSelect={handleImageCandidateSelect}
                     />
                   ))}
-                </div>
+                  </div>
+                </>
               )}
               {hasSearchedImages && !isSearchingImages && imageCandidates.length === 0 && !imageModalError && (
-                <p className="product-image-modal__hint">이미지 후보가 없습니다. 직접 이미지 URL을 입력해 주세요.</p>
+                <p className="product-image-modal__hint">조건에 맞는 제품 이미지를 찾지 못했어요. 직접 이미지 주소를 입력해 주세요.</p>
               )}
             </section>
 
             <section className="product-image-modal__direct" aria-labelledby="product-image-url-title">
-              <h3 id="product-image-url-title">직접 이미지 URL</h3>
-              <label htmlFor="product-image-direct-url">
-                이미지 URL
-                <input
-                  disabled={isSavingImage}
-                  id="product-image-direct-url"
-                  inputMode="url"
-                  placeholder="https://example.com/product-image.jpg"
-                  type="url"
-                  value={directImageUrl}
-                  onChange={(event) => {
-                    setDirectImageUrl(event.target.value);
-                    setSelectedImageCandidate(null);
-                    setImagePreviewError('');
-                  }}
-                />
-              </label>
-              {(selectedImageCandidate || directImageUrl.trim()) && (
-                <div className="product-image-modal__selection" aria-live="polite">
-                  <span>{selectedImageCandidate ? '선택한 후보 이미지' : '직접 입력한 이미지'}</span>
-                  <img
-                    alt={selectedImageCandidate?.title ?? `${product.productName} 새 대표 이미지 미리보기`}
-                    src={selectedImageCandidate?.imageUrl ?? directImageUrl.trim()}
-                    onError={() => setImagePreviewError('이미지를 불러올 수 없습니다. URL을 다시 확인해 주세요.')}
-                  />
-                </div>
-              )}
-              {imagePreviewError && <StatusMessage aria-live="assertive" tone="error">{imagePreviewError}</StatusMessage>}
+              <h3 id="product-image-url-title">직접 이미지 주소</h3>
+              <DirectImageUrlInput
+                disabled={isSavingImage}
+                id="product-image-direct-url"
+                value={directImageUrl}
+                onChange={(nextValue) => {
+                  setDirectImageUrl(nextValue);
+                  setSelectedImageCandidate(null);
+                  setValidatedDirectImageUrl(null);
+                }}
+                onValidationChange={setValidatedDirectImageUrl}
+              />
             </section>
-
             {imageModalError && <StatusMessage aria-live="assertive" tone="error">{imageModalError}</StatusMessage>}
 
             <div className="product-image-modal__actions">
               <Button disabled={isSavingImage} variant="secondary" onClick={closeImageModal}>취소</Button>
-              <Button disabled={isSavingImage || Boolean(imagePreviewError) || (!selectedImageCandidate && !directImageUrl.trim())} onClick={() => void handleImageSave()}>
+              <Button disabled={isSavingImage || (!selectedImageCandidate && !validatedDirectImageUrl)} onClick={() => void handleImageSave()}>
                 {isSavingImage ? '이미지 저장 중...' : '이미지 저장'}
               </Button>
             </div>

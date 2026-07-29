@@ -1,19 +1,15 @@
 package com.beautyshelf.productimage;
 
-import java.net.URI;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
@@ -25,41 +21,19 @@ public class KakaoImageSearchProvider implements ProductImageProvider {
     private static final int MAX_URL_CHECKS_PER_SEARCH = 6;
     private static final double MAX_LANDSCAPE_RATIO = 2.0;
     private static final double MAX_PORTRAIT_RATIO = 2.5;
-    private static final Set<String> BLOCKED_COLLECTIONS = Set.of("blog", "cafe", "news", "community");
-    private static final Set<String> BLOCKED_DOMAINS = Set.of(
-        "blog.naver.com",
-        "cafe.naver.com",
-        "post.naver.com",
-        "tistory.com",
-        "cafe.daum.net",
-        "news.daum.net",
-        "n.news.naver.com"
-    );
-    private static final Set<String> BLOCKED_SITE_SIGNALS = Set.of(
-        "네이버블로그",
-        "네이버카페",
-        "네이버포스트",
-        "티스토리",
-        "다음카페",
-        "디시인사이드",
-        "더쿠",
-        "인스티즈",
-        "뽐뿌",
-        "클리앙"
-    );
 
     private final KakaoImageSearchClient kakaoImageSearchClient;
     private final ProductImageUrlVerifier imageUrlVerifier;
-    private final Set<String> trustedDomains;
+    private final ProductImageSourcePolicy sourcePolicy;
 
     public KakaoImageSearchProvider(
         KakaoImageSearchClient kakaoImageSearchClient,
         ProductImageUrlVerifier imageUrlVerifier,
-        @Value("${app.kakao.image-search-trusted-domains:oliveyoung.co.kr}") String trustedDomains
+        ProductImageSourcePolicy sourcePolicy
     ) {
         this.kakaoImageSearchClient = kakaoImageSearchClient;
         this.imageUrlVerifier = imageUrlVerifier;
-        this.trustedDomains = parseDomains(trustedDomains);
+        this.sourcePolicy = sourcePolicy;
     }
 
     @Override
@@ -94,7 +68,7 @@ public class KakaoImageSearchProvider implements ProductImageProvider {
     }
 
     private RankedCandidate toRankedCandidate(KakaoImageSearchDocument document, ProductImageSearchQuery query) {
-        if (!hasUsableDimensions(document) || isBlockedSource(document)) {
+        if (!hasUsableDimensions(document) || sourcePolicy.isBlocked(document)) {
             return null;
         }
         String imageUrl = selectImageUrl(document);
@@ -103,15 +77,15 @@ public class KakaoImageSearchProvider implements ProductImageProvider {
         }
 
         int score = qualityScore(document, imageUrl);
-        String title = StringUtils.hasText(document.displaySiteName())
+        String sourceName = StringUtils.hasText(document.displaySiteName())
             ? document.displaySiteName().trim()
-            : query.displayName();
+            : null;
         ProductImageCandidateResponse response = new ProductImageCandidateResponse(
-            title,
+            sourceName != null ? sourceName : query.displayName(),
             imageUrl,
             blankToNull(document.docUrl()),
             null,
-            blankToNull(document.displaySiteName()),
+            sourceName,
             score
         );
         return new RankedCandidate(response, score);
@@ -119,13 +93,11 @@ public class KakaoImageSearchProvider implements ProductImageProvider {
 
     int qualityScore(KakaoImageSearchDocument document, String imageUrl) {
         int score = 0;
-        String sourceHost = hostOf(document.docUrl());
-        String imageHost = hostOf(imageUrl);
-        if (isTrustedDomain(sourceHost) || isTrustedDomain(imageHost)) {
-            score += 80;
+        if (sourcePolicy.isTrusted(document, imageUrl)) {
+            score += 90;
         }
-        if (hasOfficialSignal(document)) {
-            score += 50;
+        if (sourcePolicy.hasOfficialOrCommerceSignal(document)) {
+            score += 55;
         }
         if (imageUrl.toLowerCase(Locale.ROOT).startsWith("https://")) {
             score += 15;
@@ -139,8 +111,8 @@ public class KakaoImageSearchProvider implements ProductImageProvider {
         double ratio = (double) document.width() / document.height();
         if (ratio >= 0.8 && ratio <= 1.25) {
             score += 25;
-        } else if (ratio >= 0.67 && ratio <= 1.5) {
-            score += 12;
+        } else if (ratio >= 0.55 && ratio <= 1.5) {
+            score += 14;
         }
         if (StringUtils.hasText(document.imageUrl()) && imageUrl.equals(document.imageUrl().trim())) {
             score += 10;
@@ -216,24 +188,6 @@ public class KakaoImageSearchProvider implements ProductImageProvider {
         return landscapeRatio <= MAX_LANDSCAPE_RATIO && portraitRatio <= MAX_PORTRAIT_RATIO;
     }
 
-    private boolean isBlockedSource(KakaoImageSearchDocument document) {
-        String collection = normalizeSignal(document.collection());
-        if (BLOCKED_COLLECTIONS.contains(collection)) {
-            return true;
-        }
-        String siteName = normalizeSignal(document.displaySiteName());
-        if (BLOCKED_SITE_SIGNALS.stream().anyMatch(siteName::contains)) {
-            return true;
-        }
-        String sourceHost = hostOf(document.docUrl());
-        return BLOCKED_DOMAINS.stream().anyMatch(blocked -> matchesDomain(sourceHost, blocked));
-    }
-
-    private boolean hasOfficialSignal(KakaoImageSearchDocument document) {
-        String siteName = normalizeSignal(document.displaySiteName());
-        return siteName.contains("공식") || siteName.contains("official");
-    }
-
     private String selectImageUrl(KakaoImageSearchDocument document) {
         if (isHttpsUrl(document.imageUrl())) {
             return document.imageUrl().trim();
@@ -250,40 +204,6 @@ public class KakaoImageSearchProvider implements ProductImageProvider {
         return null;
     }
 
-    private boolean isTrustedDomain(String host) {
-        return trustedDomains.stream().anyMatch(domain -> matchesDomain(host, domain));
-    }
-
-    private Set<String> parseDomains(String values) {
-        Set<String> domains = new LinkedHashSet<>();
-        if (!StringUtils.hasText(values)) {
-            return domains;
-        }
-        for (String value : values.split(",")) {
-            String domain = value.trim().toLowerCase(Locale.ROOT);
-            if (StringUtils.hasText(domain)) {
-                domains.add(domain);
-            }
-        }
-        return Set.copyOf(domains);
-    }
-
-    private boolean matchesDomain(String host, String domain) {
-        return StringUtils.hasText(host) && (host.equals(domain) || host.endsWith("." + domain));
-    }
-
-    private String hostOf(String value) {
-        if (!StringUtils.hasText(value)) {
-            return "";
-        }
-        try {
-            URI uri = URI.create(value.trim());
-            return uri.getHost() == null ? "" : uri.getHost().toLowerCase(Locale.ROOT);
-        } catch (IllegalArgumentException exception) {
-            return "";
-        }
-    }
-
     private boolean isHttpsUrl(String value) {
         return hasScheme(value, "https");
     }
@@ -297,15 +217,11 @@ public class KakaoImageSearchProvider implements ProductImageProvider {
             return false;
         }
         try {
-            URI uri = URI.create(value.trim());
+            java.net.URI uri = java.net.URI.create(value.trim());
             return scheme.equalsIgnoreCase(uri.getScheme()) && StringUtils.hasText(uri.getHost());
         } catch (IllegalArgumentException exception) {
             return false;
         }
-    }
-
-    private String normalizeSignal(String value) {
-        return value == null ? "" : value.toLowerCase(Locale.ROOT).replaceAll("\\s+", "");
     }
 
     private String blankToNull(String value) {

@@ -25,10 +25,9 @@ public record ProductImageSearchQuery(
         }
 
         Set<String> searchTexts = new LinkedHashSet<>();
-        searchTexts.add(baseText + " 제품 이미지");
-        searchTexts.add(baseText + " 공식");
-        searchTexts.add(baseText + " 올리브영");
-        searchTexts.add(baseText + " 화장품");
+        searchTexts.add(baseText + " 공식몰 상품");
+        searchTexts.add(baseText + " 공식 제품");
+        searchTexts.add(baseText + " 화장품 제품 이미지");
         return List.copyOf(searchTexts);
     }
 

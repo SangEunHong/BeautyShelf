@@ -56,7 +56,9 @@ app:
     expiration-millis: ${JWT_EXPIRATION_MILLIS:3600000}
   kakao:
     image-search-base-url: ${KAKAO_IMAGE_SEARCH_BASE_URL:https://dapi.kakao.com}
-    image-search-trusted-domains: ${KAKAO_IMAGE_SEARCH_TRUSTED_DOMAINS:oliveyoung.co.kr}
+    image-search-trusted-domains: ${KAKAO_IMAGE_SEARCH_TRUSTED_DOMAINS:oliveyoung.co.kr,amoremall.com}
+    image-search-blocked-domains: ${KAKAO_IMAGE_SEARCH_BLOCKED_DOMAINS:blog.naver.com,cafe.naver.com,post.naver.com,tistory.com,cafe.daum.net,news.daum.net,n.news.naver.com,wkorea.com,vogue.co.kr,elle.co.kr,cosmopolitan.co.kr,marieclairekorea.com,allurekorea.com,gqkorea.co.kr}
+    image-search-blocked-sources: ${KAKAO_IMAGE_SEARCH_BLOCKED_SOURCES:네이버블로그,네이버카페,네이버포스트,티스토리,다음카페,디시인사이드,더쿠,인스티즈,뽐뿌,클리앙,wkorea,vogue,elle,cosmopolitan,marieclaire,allure,gq,뉴스,연예,패션화보,매거진}
     rest-api-key: ${KAKAO_REST_API_KEY:}
     client-secret: ${KAKAO_CLIENT_SECRET:}
     redirect-uri: ${KAKAO_REDIRECT_URI:http://localhost:5173/auth/kakao/callback}

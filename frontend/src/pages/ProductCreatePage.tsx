@@ -8,6 +8,7 @@ import {
   registerProductImageUrl,
   selectProductImage,
 } from '../api/productImageApi';
+import { DirectImageUrlInput } from '../components/product/DirectImageUrlInput';
 import { ImageCandidateCard } from '../components/product/ImageCandidateCard';
 import { CustomSelect } from '../components/ui/CustomSelect';
 import { EmptyState } from '../components/ui/EmptyState';
@@ -127,6 +128,7 @@ export function ProductCreatePage() {
   const [imageCandidates, setImageCandidates] = useState<ProductImageCandidate[]>([]);
   const [selectedCandidate, setSelectedCandidate] = useState<ProductImageCandidate | null>(null);
   const [directImageUrl, setDirectImageUrl] = useState('');
+  const [validatedDirectImageUrl, setValidatedDirectImageUrl] = useState<string | null>(null);
   const [hasSearchedImages, setHasSearchedImages] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<CreateFormErrors>({});
 
@@ -277,6 +279,12 @@ export function ProductCreatePage() {
       return;
     }
 
+    const normalizedDirectImageUrl = directImageUrl.trim();
+    if (normalizedDirectImageUrl && validatedDirectImageUrl !== normalizedDirectImageUrl) {
+      setErrorMessage('직접 입력한 이미지 주소를 먼저 확인해 주세요.');
+      return;
+    }
+
     setIsSubmitting(true);
 
     const expandedUnits = unitGroups.flatMap((group) =>
@@ -312,8 +320,8 @@ export function ProductCreatePage() {
           sourceUrl: selectedCandidate.sourceUrl,
           productId: selectedCandidate.productId,
         });
-      } else if (directImageUrl) {
-        created = await registerProductImageUrl(created.id, { imageUrl: directImageUrl });
+      } else if (validatedDirectImageUrl) {
+        created = await registerProductImageUrl(created.id, { imageUrl: validatedDirectImageUrl });
       }
 
       navigate(`/products/${created.id}`);
@@ -577,10 +585,10 @@ export function ProductCreatePage() {
           <div className="product-create-image-layout">
             <div className="product-create-image-control">
               <div className="product-create-fallback-preview">
-                {selectedCandidate?.imageUrl || directImageUrl ? (
+                {selectedCandidate?.imageUrl ? (
                   <img
                     alt="대표 이미지 미리보기"
-                    src={selectedCandidate?.imageUrl ?? directImageUrl}
+                    src={selectedCandidate.imageUrl}
                     onError={(event) => {
                       event.currentTarget.style.display = 'none';
                     }}
@@ -590,35 +598,31 @@ export function ProductCreatePage() {
                 )}
                 <div>
                   <strong className="product-create-fallback-preview__title">
-                    {selectedCandidate || directImageUrl ? '대표 이미지 미리보기' : '기본 이미지 미리보기'}
+                    {selectedCandidate ? '대표 이미지 미리보기' : '기본 이미지 미리보기'}
                   </strong>
                   <span>{selectedCategoryName || '카테고리를 선택하면 기본 이미지가 맞춰져요.'}</span>
                 </div>
               </div>
 
-              <label>
-                직접 이미지 URL
-                <input
-                  placeholder="https://..."
-                  value={directImageUrl}
-                  onChange={(event) => {
-                    setDirectImageUrl(event.target.value);
-                    setSelectedCandidate(null);
-                  }}
-                />
-              </label>
-
-              {(selectedCandidate || directImageUrl) && (
-                <div className="selected-image-summary">
-                  <strong>선택된 이미지</strong>
-                  <span>{selectedCandidate ? selectedCandidate.title : directImageUrl}</span>
-                </div>
-              )}
+              <DirectImageUrlInput
+                id="product-create-direct-image-url"
+                value={directImageUrl}
+                onChange={(nextValue) => {
+                  setDirectImageUrl(nextValue);
+                  setSelectedCandidate(null);
+                  setValidatedDirectImageUrl(null);
+                }}
+                onValidationChange={setValidatedDirectImageUrl}
+              />
             </div>
 
             <div className="product-create-image-results">
               {imageCandidates.length > 0 && (
-                <div className="image-candidate-card-grid">
+                <>
+                  {imageCandidates.length < 3 && (
+                    <p className="image-candidate-count">조건에 맞는 후보 {imageCandidates.length}개를 찾았어요.</p>
+                  )}
+                  <div className="image-candidate-card-grid">
                   {imageCandidates.map((candidate) => (
                     <ImageCandidateCard
                       candidate={candidate}
@@ -627,17 +631,19 @@ export function ProductCreatePage() {
                       onSelect={(nextCandidate) => {
                         setSelectedCandidate(nextCandidate);
                         setDirectImageUrl('');
+                        setValidatedDirectImageUrl(null);
                       }}
                     />
                   ))}
-                </div>
+                  </div>
+                </>
               )}
 
               {hasSearchedImages && !isSearchingImages && imageCandidates.length === 0 && !errorMessage && (
                 <EmptyState
                   className="dashboard-empty-state product-create-image-empty"
-                  description="검색어를 조금 바꾸거나 직접 이미지 URL을 입력해 주세요."
-                  title="이미지 후보가 없습니다."
+                  description="직접 이미지 주소를 입력하거나 카테고리 기본 이미지를 사용할 수 있어요."
+                  title="조건에 맞는 제품 이미지를 찾지 못했어요."
                 />
               )}
             </div>

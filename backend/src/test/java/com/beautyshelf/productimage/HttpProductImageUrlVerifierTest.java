@@ -16,21 +16,32 @@ public class HttpProductImageUrlVerifierTest {
     public void acceptsAReachableTwoHundredImageResponse() throws Exception {
         HttpProductImageUrlVerifier verifier = verifier(new FakeConnection(200, "image/jpeg", new byte[]{1, 2, 3}));
 
-        assertThat(verifier.isAccessibleImage("https://images.example/product.jpg")).isTrue();
+        assertThat(verifier.verify("https://images.example/product.jpg"))
+            .isEqualTo(ProductImageUrlVerificationResult.VALID);
     }
 
     @Test
-    public void rejectsNonImageContentAndUnreachableUrls() throws Exception {
+    public void distinguishesHtmlPagesFromUnreachableImages() throws Exception {
         HttpProductImageUrlVerifier nonImageVerifier = verifier(
             new FakeConnection(200, "text/html", "not an image".getBytes())
         );
-        assertThat(nonImageVerifier.isAccessibleImage("https://images.example/page")).isFalse();
+        assertThat(nonImageVerifier.verify("https://images.example/product-page"))
+            .isEqualTo(ProductImageUrlVerificationResult.NOT_IMAGE);
 
         HttpProductImageUrlVerifier unreachableVerifier = new HttpProductImageUrlVerifier(
             host -> new InetAddress[]{InetAddress.getByAddress(new byte[]{8, 8, 8, 8})},
             uri -> { throw new IOException("connection failed"); }
         );
-        assertThat(unreachableVerifier.isAccessibleImage("https://images.example/product.jpg")).isFalse();
+        assertThat(unreachableVerifier.verify("https://images.example/product.jpg"))
+            .isEqualTo(ProductImageUrlVerificationResult.UNREACHABLE);
+    }
+
+    @Test
+    public void rejectsUnsupportedProtocols() {
+        HttpProductImageUrlVerifier verifier = new HttpProductImageUrlVerifier();
+
+        assertThat(verifier.verify("ftp://images.example/product.jpg"))
+            .isEqualTo(ProductImageUrlVerificationResult.INVALID_PROTOCOL);
     }
 
     @Test
@@ -44,8 +55,10 @@ public class HttpProductImageUrlVerifierTest {
             }
         );
 
-        assertThat(verifier.isAccessibleImage("http://127.0.0.1/image.png")).isFalse();
-        assertThat(verifier.isAccessibleImage("http://169.254.169.254/latest/meta-data")).isFalse();
+        assertThat(verifier.verify("http://127.0.0.1/image.png"))
+            .isEqualTo(ProductImageUrlVerificationResult.BLOCKED_ADDRESS);
+        assertThat(verifier.verify("http://169.254.169.254/latest/meta-data"))
+            .isEqualTo(ProductImageUrlVerificationResult.BLOCKED_ADDRESS);
         assertThat(connectionAttempts[0]).isZero();
     }
 
@@ -55,19 +68,16 @@ public class HttpProductImageUrlVerifierTest {
         redirect.location = "https://images.example/next.jpg";
         HttpProductImageUrlVerifier verifier = verifier(redirect);
 
-        assertThat(verifier.isAccessibleImage("https://images.example/start.jpg")).isFalse();
+        assertThat(verifier.verify("https://images.example/start.jpg"))
+            .isEqualTo(ProductImageUrlVerificationResult.TOO_MANY_REDIRECTS);
     }
 
     private HttpProductImageUrlVerifier verifier(FakeConnection connection) throws Exception {
         InetAddress publicAddress = InetAddress.getByAddress(new byte[]{8, 8, 8, 8});
-        return new HttpProductImageUrlVerifier(
-            host -> new InetAddress[]{publicAddress},
-            uri -> connection
-        );
+        return new HttpProductImageUrlVerifier(host -> new InetAddress[]{publicAddress}, uri -> connection);
     }
 
     private static class FakeConnection extends HttpURLConnection {
-
         private final int status;
         private final String contentType;
         private final byte[] body;
@@ -80,42 +90,13 @@ public class HttpProductImageUrlVerifierTest {
             this.body = body;
         }
 
-        @Override
-        public int getResponseCode() {
-            return status;
-        }
-
-        @Override
-        public String getContentType() {
-            return contentType;
-        }
-
-        @Override
-        public long getContentLengthLong() {
-            return body.length;
-        }
-
-        @Override
-        public String getHeaderField(String name) {
-            return "Location".equalsIgnoreCase(name) ? location : null;
-        }
-
-        @Override
-        public InputStream getInputStream() {
-            return new ByteArrayInputStream(body);
-        }
-
-        @Override
-        public void disconnect() {
-        }
-
-        @Override
-        public boolean usingProxy() {
-            return false;
-        }
-
-        @Override
-        public void connect() {
-        }
+        @Override public int getResponseCode() { return status; }
+        @Override public String getContentType() { return contentType; }
+        @Override public long getContentLengthLong() { return body.length; }
+        @Override public String getHeaderField(String name) { return "Location".equalsIgnoreCase(name) ? location : null; }
+        @Override public InputStream getInputStream() { return new ByteArrayInputStream(body); }
+        @Override public void disconnect() { }
+        @Override public boolean usingProxy() { return false; }
+        @Override public void connect() { }
     }
 }

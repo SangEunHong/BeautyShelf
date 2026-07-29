@@ -5,7 +5,6 @@ import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.InetAddress;
 import java.net.URI;
-import java.net.URL;
 import java.net.UnknownHostException;
 import java.util.Locale;
 import org.springframework.stereotype.Component;
@@ -34,16 +33,23 @@ public class HttpProductImageUrlVerifier implements ProductImageUrlVerifier {
 
     @Override
     public boolean isAccessibleImage(String imageUrl) {
-        URI current = parsePublicHttpUri(imageUrl);
-        if (current == null) {
-            return false;
+        return verify(imageUrl).isValid();
+    }
+
+    @Override
+    public ProductImageUrlVerificationResult verify(String imageUrl) {
+        ParsedUri parsed = parseHttpUri(imageUrl);
+        if (parsed.result() != ProductImageUrlVerificationResult.VALID) {
+            return parsed.result();
         }
+        URI current = parsed.uri();
 
         for (int redirectCount = 0; redirectCount <= MAX_REDIRECTS; redirectCount++) {
             HttpURLConnection connection = null;
             try {
-                if (!isPublicDestination(current)) {
-                    return false;
+                ProductImageUrlVerificationResult destinationResult = verifyPublicDestination(current);
+                if (destinationResult != ProductImageUrlVerificationResult.VALID) {
+                    return destinationResult;
                 }
                 connection = connectionFactory.open(current);
                 configure(connection);
@@ -51,27 +57,28 @@ public class HttpProductImageUrlVerifier implements ProductImageUrlVerifier {
 
                 if (isRedirect(status)) {
                     if (redirectCount == MAX_REDIRECTS) {
-                        return false;
+                        return ProductImageUrlVerificationResult.TOO_MANY_REDIRECTS;
                     }
                     String location = connection.getHeaderField("Location");
-                    current = parsePublicHttpUri(StringUtils.hasText(location) ? current.resolve(location).toString() : null);
-                    if (current == null) {
-                        return false;
+                    ParsedUri redirect = parseHttpUri(StringUtils.hasText(location) ? current.resolve(location).toString() : null);
+                    if (redirect.result() != ProductImageUrlVerificationResult.VALID) {
+                        return ProductImageUrlVerificationResult.UNREACHABLE;
                     }
+                    current = redirect.uri();
                     continue;
                 }
                 if (status < 200 || status >= 300) {
-                    return false;
+                    return ProductImageUrlVerificationResult.UNREACHABLE;
                 }
 
                 String contentType = connection.getContentType();
                 if (!StringUtils.hasText(contentType)
                     || !contentType.toLowerCase(Locale.ROOT).startsWith("image/")) {
-                    return false;
+                    return ProductImageUrlVerificationResult.NOT_IMAGE;
                 }
                 long contentLength = connection.getContentLengthLong();
                 if (contentLength > MAX_DECLARED_IMAGE_BYTES) {
-                    return false;
+                    return ProductImageUrlVerificationResult.TOO_LARGE;
                 }
 
                 try (InputStream input = connection.getInputStream()) {
@@ -82,17 +89,19 @@ public class HttpProductImageUrlVerifier implements ProductImageUrlVerifier {
                         && (read = input.read(buffer, 0, Math.min(buffer.length, MAX_PROBE_BYTES - totalRead))) >= 0) {
                         totalRead += read;
                     }
-                    return totalRead > 0;
+                    return totalRead > 0
+                        ? ProductImageUrlVerificationResult.VALID
+                        : ProductImageUrlVerificationResult.UNREACHABLE;
                 }
             } catch (IOException | RuntimeException exception) {
-                return false;
+                return ProductImageUrlVerificationResult.UNREACHABLE;
             } finally {
                 if (connection != null) {
                     connection.disconnect();
                 }
             }
         }
-        return false;
+        return ProductImageUrlVerificationResult.TOO_MANY_REDIRECTS;
     }
 
     private void configure(HttpURLConnection connection) throws IOException {
@@ -106,23 +115,58 @@ public class HttpProductImageUrlVerifier implements ProductImageUrlVerifier {
         connection.setUseCaches(false);
     }
 
-    private URI parsePublicHttpUri(String value) {
+    private ParsedUri parseHttpUri(String value) {
         if (!StringUtils.hasText(value)) {
-            return null;
+            return new ParsedUri(null, ProductImageUrlVerificationResult.INVALID_PROTOCOL);
         }
         try {
             URI uri = URI.create(value.trim());
             String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
-            if (!(scheme.equals("http") || scheme.equals("https"))
-                || !StringUtils.hasText(uri.getHost())
-                || uri.getUserInfo() != null
-                || !isAllowedPort(uri, scheme)) {
-                return null;
+            if (!(scheme.equals("http") || scheme.equals("https"))) {
+                return new ParsedUri(null, ProductImageUrlVerificationResult.INVALID_PROTOCOL);
             }
-            return uri;
+            if (!StringUtils.hasText(uri.getHost()) || uri.getUserInfo() != null || !isAllowedPort(uri, scheme)) {
+                return new ParsedUri(null, ProductImageUrlVerificationResult.BLOCKED_ADDRESS);
+            }
+            return new ParsedUri(uri, ProductImageUrlVerificationResult.VALID);
         } catch (IllegalArgumentException exception) {
-            return null;
+            return new ParsedUri(null, ProductImageUrlVerificationResult.INVALID_PROTOCOL);
         }
+    }
+
+    private ProductImageUrlVerificationResult verifyPublicDestination(URI uri) {
+        String host = uri.getHost().toLowerCase(Locale.ROOT);
+        if (host.equals("localhost")
+            || host.endsWith(".localhost")
+            || host.endsWith(".local")
+            || host.endsWith(".internal")
+            || host.equals("metadata.google.internal")) {
+            return ProductImageUrlVerificationResult.BLOCKED_ADDRESS;
+        }
+        try {
+            InetAddress[] addresses = hostResolver.resolve(host);
+            if (addresses.length == 0) {
+                return ProductImageUrlVerificationResult.UNREACHABLE;
+            }
+            for (InetAddress address : addresses) {
+                if (address.isAnyLocalAddress()
+                    || address.isLoopbackAddress()
+                    || address.isLinkLocalAddress()
+                    || address.isSiteLocalAddress()
+                    || address.isMulticastAddress()
+                    || isUniqueLocalIpv6(address)) {
+                    return ProductImageUrlVerificationResult.BLOCKED_ADDRESS;
+                }
+            }
+            return ProductImageUrlVerificationResult.VALID;
+        } catch (UnknownHostException exception) {
+            return ProductImageUrlVerificationResult.UNREACHABLE;
+        }
+    }
+
+    private boolean isUniqueLocalIpv6(InetAddress address) {
+        byte[] bytes = address.getAddress();
+        return bytes.length == 16 && (bytes[0] & 0xfe) == 0xfc;
     }
 
     private boolean isAllowedPort(URI uri, String scheme) {
@@ -130,50 +174,8 @@ public class HttpProductImageUrlVerifier implements ProductImageUrlVerifier {
         return port == -1 || (scheme.equals("http") && port == 80) || (scheme.equals("https") && port == 443);
     }
 
-    private boolean isPublicDestination(URI uri) {
-        String host = uri.getHost().toLowerCase(Locale.ROOT);
-        if (host.equals("localhost")
-            || host.endsWith(".localhost")
-            || host.endsWith(".local")
-            || host.endsWith(".internal")
-            || host.equals("metadata.google.internal")) {
-            return false;
-        }
-
-        try {
-            InetAddress[] addresses = hostResolver.resolve(host);
-            if (addresses.length == 0) {
-                return false;
-            }
-            for (InetAddress address : addresses) {
-                if (!isPublicAddress(address)) {
-                    return false;
-                }
-            }
-            return true;
-        } catch (UnknownHostException exception) {
-            return false;
-        }
-    }
-
-    private boolean isPublicAddress(InetAddress address) {
-        if (address.isAnyLocalAddress()
-            || address.isLoopbackAddress()
-            || address.isLinkLocalAddress()
-            || address.isSiteLocalAddress()
-            || address.isMulticastAddress()) {
-            return false;
-        }
-        byte[] bytes = address.getAddress();
-        return bytes.length != 16 || (bytes[0] & 0xFE) != 0xFC;
-    }
-
     private boolean isRedirect(int status) {
-        return status == HttpURLConnection.HTTP_MOVED_PERM
-            || status == HttpURLConnection.HTTP_MOVED_TEMP
-            || status == HttpURLConnection.HTTP_SEE_OTHER
-            || status == 307
-            || status == 308;
+        return status == 301 || status == 302 || status == 303 || status == 307 || status == 308;
     }
 
     @FunctionalInterface
@@ -184,5 +186,8 @@ public class HttpProductImageUrlVerifier implements ProductImageUrlVerifier {
     @FunctionalInterface
     interface ConnectionFactory {
         HttpURLConnection open(URI uri) throws IOException;
+    }
+
+    private record ParsedUri(URI uri, ProductImageUrlVerificationResult result) {
     }
 }

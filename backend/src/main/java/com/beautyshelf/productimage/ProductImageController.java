@@ -7,7 +7,6 @@ import jakarta.validation.Valid;
 import java.util.List;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -32,6 +31,13 @@ public class ProductImageController {
         @RequestParam(required = false) String shadeName
     ) {
         return ApiResponse.ok(productImageService.findCandidates(brand, productName, shadeName));
+    }
+
+    @PostMapping("/product-images/validate-url")
+    public ApiResponse<ProductImageUrlValidationResponse> validateDirectUrl(
+        @Valid @RequestBody ProductImageUrlRequest request
+    ) {
+        return ApiResponse.ok(productImageService.validateDirectUrl(request));
     }
 
     @PostMapping("/products/{productId}/image/select")

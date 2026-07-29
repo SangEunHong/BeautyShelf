@@ -9,10 +9,12 @@ type ImageCandidateCardProps = {
 
 export function ImageCandidateCard({ candidate, onSelect, selected }: ImageCandidateCardProps) {
   const [imageFailed, setImageFailed] = useState(false);
+  const sourceName = candidate.mallName || candidate.title;
 
   return (
     <button
       className={selected ? 'image-candidate-card is-selected' : 'image-candidate-card'}
+      aria-label={`${sourceName} 이미지${selected ? ', 선택됨' : ''}`}
       aria-pressed={selected}
       type="button"
       onClick={() => onSelect(candidate)}
@@ -24,8 +26,7 @@ export function ImageCandidateCard({ candidate, onSelect, selected }: ImageCandi
       ) : (
         <img alt="" src={candidate.imageUrl} onError={() => setImageFailed(true)} />
       )}
-      <span>{candidate.title}</span>
-      {candidate.mallName && <small>{candidate.mallName}</small>}
+      <small className="image-candidate-card__source">{sourceName}</small>
       {selected && <em>선택됨</em>}
     </button>
   );
