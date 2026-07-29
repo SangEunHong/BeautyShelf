@@ -4,6 +4,7 @@ import java.time.Duration;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
@@ -25,6 +26,7 @@ public class KakaoImageSearchApiClient implements KakaoImageSearchClient {
     private final RestClient restClient;
     private final String restApiKey;
 
+    @Autowired
     public KakaoImageSearchApiClient(
         @Value("${app.kakao.image-search-base-url:https://dapi.kakao.com}") String baseUrl,
         @Value("${app.kakao.rest-api-key:}") String restApiKey
