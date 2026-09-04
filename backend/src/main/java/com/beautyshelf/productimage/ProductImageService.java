@@ -6,7 +6,9 @@ import com.beautyshelf.product.ProductDetailResponse;
 import com.beautyshelf.product.ProductImageSourceType;
 import com.beautyshelf.product.ProductNotFoundException;
 import com.beautyshelf.product.ProductRepository;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -32,8 +34,53 @@ public class ProductImageService {
     }
 
     @Transactional(readOnly = true)
-    public List<ProductImageCandidateResponse> findCandidates(String brand, String productName, String shadeName) {
-        return productImageProvider.findCandidates(new ProductImageSearchQuery(brand, productName, shadeName));
+    public List<ProductImageCandidateResponse> findCandidates(
+        Long userId,
+        String brand,
+        String productName,
+        String shadeName
+    ) {
+        ProductImageSearchQuery query = new ProductImageSearchQuery(brand, productName, shadeName);
+        List<ProductImageCandidateResponse> providerCandidates = productImageProvider.findCandidates(query);
+        ProductImageCandidateResponse reusableCandidate = findReusableCandidate(userId, query);
+        if (reusableCandidate == null) {
+            return providerCandidates;
+        }
+
+        LinkedHashMap<String, ProductImageCandidateResponse> candidatesByUrl = new java.util.LinkedHashMap<>();
+        candidatesByUrl.put(reusableCandidate.imageUrl(), reusableCandidate);
+        for (ProductImageCandidateResponse candidate : providerCandidates) {
+            candidatesByUrl.putIfAbsent(candidate.imageUrl(), candidate);
+            if (candidatesByUrl.size() == 3) {
+                break;
+            }
+        }
+        return candidatesByUrl.values().stream().limit(3).toList();
+    }
+
+    private ProductImageCandidateResponse findReusableCandidate(Long userId, ProductImageSearchQuery query) {
+        for (Product product : productRepository.findTop50ByUserIdAndImageUrlIsNotNullOrderByUpdatedAtDesc(userId)) {
+            if (!query.normalizedBrand().equals(normalizeIdentity(product.getBrand()))
+                || !query.normalizedProductName().equals(normalizeIdentity(product.getProductName()))
+                || !imageUrlVerifier.isAccessibleImage(product.getImageUrl())) {
+                continue;
+            }
+            return new ProductImageCandidateResponse(
+                "기존 선택 이미지",
+                product.getImageUrl(),
+                product.getImageSourceUrl(),
+                product.getImageProductId(),
+                "기존 선택 이미지",
+                Integer.MAX_VALUE
+            );
+        }
+        return null;
+    }
+
+    private String normalizeIdentity(String value) {
+        return StringUtils.hasText(value)
+            ? value.trim().replaceAll("\\s+", "").toLowerCase(Locale.ROOT)
+            : "";
     }
 
     public ProductImageUrlValidationResponse validateDirectUrl(ProductImageUrlRequest request) {

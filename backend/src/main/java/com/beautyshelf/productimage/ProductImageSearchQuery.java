@@ -25,15 +25,23 @@ public record ProductImageSearchQuery(
         }
 
         Set<String> searchTexts = new LinkedHashSet<>();
-        searchTexts.add(baseText + " 공식몰 상품");
-        searchTexts.add(baseText + " 공식 제품");
-        searchTexts.add(baseText + " 화장품 제품 이미지");
+        searchTexts.add(baseText);
+        searchTexts.add(baseText + " 화장품");
+        searchTexts.add(baseText + " 공식");
         return List.copyOf(searchTexts);
     }
 
     public String displayName() {
         String product = normalizeWhitespace(productName);
         return StringUtils.hasText(product) ? product : normalizeWhitespace(brand);
+    }
+
+    public String normalizedBrand() {
+        return normalizeIdentity(brand);
+    }
+
+    public String normalizedProductName() {
+        return normalizeIdentity(productName);
     }
 
     private String baseSearchText() {
@@ -59,8 +67,11 @@ public record ProductImageSearchQuery(
         return StringUtils.hasText(value) ? value.trim().replaceAll("\\s+", " ") : "";
     }
 
+    private String normalizeIdentity(String value) {
+        return normalizeWhitespace(value).replaceAll("\\s+", "").toLowerCase(Locale.ROOT);
+    }
+
     private boolean containsIgnoringWhitespace(String value, String target) {
-        return value.replaceAll("\\s+", "").toLowerCase(Locale.ROOT)
-            .contains(target.replaceAll("\\s+", "").toLowerCase(Locale.ROOT));
+        return normalizeIdentity(value).contains(normalizeIdentity(target));
     }
 }

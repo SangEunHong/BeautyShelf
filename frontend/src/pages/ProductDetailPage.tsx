@@ -1007,7 +1007,7 @@ export function ProductDetailPage() {
               {!isSearchingImages && imageCandidates.length > 0 && (
                 <>
                   {imageCandidates.length < 3 && (
-                    <p className="image-candidate-count">조건에 맞는 후보 {imageCandidates.length}개를 찾았어요.</p>
+                    <p className="image-candidate-count">조건에 맞는 이미지 후보를 찾았어요.</p>
                   )}
                   <div className="image-candidate-grid product-image-modal__candidate-grid">
                   {imageCandidates.map((candidate) => (
@@ -1022,7 +1022,7 @@ export function ProductDetailPage() {
                 </>
               )}
               {hasSearchedImages && !isSearchingImages && imageCandidates.length === 0 && !imageModalError && (
-                <p className="product-image-modal__hint">조건에 맞는 제품 이미지를 찾지 못했어요. 직접 이미지 주소를 입력해 주세요.</p>
+                <p className="product-image-modal__hint">자동 검색에서 적합한 이미지를 찾지 못했어요. 직접 이미지 주소를 입력해 주세요.</p>
               )}
             </section>
 

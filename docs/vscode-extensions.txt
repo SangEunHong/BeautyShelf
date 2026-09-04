@@ -1,0 +1,15 @@
+bracketpaircolordlw.bracket-pair-color-dlw
+dbaeumer.vscode-eslint
+esbenp.prettier-vscode
+mhutchie.git-graph
+ms-azuretools.vscode-containers
+ms-azuretools.vscode-docker
+pkief.material-icon-theme
+redhat.java
+streetsidesoftware.code-spell-checker
+vscjava.vscode-gradle
+vscjava.vscode-java-debug
+vscjava.vscode-java-dependency
+vscjava.vscode-java-pack
+vscjava.vscode-java-test
+vscjava.vscode-maven

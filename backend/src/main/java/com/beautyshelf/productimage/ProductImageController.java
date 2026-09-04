@@ -26,11 +26,12 @@ public class ProductImageController {
 
     @GetMapping("/product-images/candidates")
     public ApiResponse<List<ProductImageCandidateResponse>> findCandidates(
+        @AuthenticationPrincipal AuthenticatedUser principal,
         @RequestParam(required = false) String brand,
         @RequestParam String productName,
         @RequestParam(required = false) String shadeName
     ) {
-        return ApiResponse.ok(productImageService.findCandidates(brand, productName, shadeName));
+        return ApiResponse.ok(productImageService.findCandidates(principal.userId(), brand, productName, shadeName));
     }
 
     @PostMapping("/product-images/validate-url")

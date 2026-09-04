@@ -620,7 +620,7 @@ export function ProductCreatePage() {
               {imageCandidates.length > 0 && (
                 <>
                   {imageCandidates.length < 3 && (
-                    <p className="image-candidate-count">조건에 맞는 후보 {imageCandidates.length}개를 찾았어요.</p>
+                    <p className="image-candidate-count">조건에 맞는 이미지 후보를 찾았어요.</p>
                   )}
                   <div className="image-candidate-card-grid">
                   {imageCandidates.map((candidate) => (
@@ -642,8 +642,8 @@ export function ProductCreatePage() {
               {hasSearchedImages && !isSearchingImages && imageCandidates.length === 0 && !errorMessage && (
                 <EmptyState
                   className="dashboard-empty-state product-create-image-empty"
-                  description="직접 이미지 주소를 입력하거나 카테고리 기본 이미지를 사용할 수 있어요."
-                  title="조건에 맞는 제품 이미지를 찾지 못했어요."
+                  description="자동 검색에서 적합한 이미지를 찾지 못했어요. 직접 이미지 주소를 입력해 주세요."
+                  title="이미지 후보가 없어요"
                 />
               )}
             </div>

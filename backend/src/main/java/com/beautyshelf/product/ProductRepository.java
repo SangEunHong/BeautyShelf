@@ -31,6 +31,7 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
     @Query("delete from Product product where product.user.id = :userId")
     int deleteAllByUserId(@Param("userId") Long userId);
 
+    List<Product> findTop50ByUserIdAndImageUrlIsNotNullOrderByUpdatedAtDesc(Long userId);
     long countByUserId(Long userId);
 
     long countByCategoryId(Long categoryId);

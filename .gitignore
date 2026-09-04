@@ -27,3 +27,8 @@ dump.sql
 *_dump.sql
 uploads/
 tmp/uploads/
+
+# Local recovery and Codex credentials
+.codex/
+auth.json
+beautyshelf_backup_*.sql

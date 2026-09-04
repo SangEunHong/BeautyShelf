@@ -13,8 +13,8 @@ import org.springframework.util.StringUtils;
 @Component
 public class HttpProductImageUrlVerifier implements ProductImageUrlVerifier {
 
-    private static final int CONNECT_TIMEOUT_MILLIS = 1_500;
-    private static final int READ_TIMEOUT_MILLIS = 2_500;
+    private static final int CONNECT_TIMEOUT_MILLIS = 3_000;
+    private static final int READ_TIMEOUT_MILLIS = 5_000;
     private static final int MAX_REDIRECTS = 2;
     private static final int MAX_PROBE_BYTES = 4_096;
     private static final long MAX_DECLARED_IMAGE_BYTES = 10L * 1024L * 1024L;

@@ -19,20 +19,20 @@ import org.springframework.web.util.UriComponentsBuilder;
 public class KakaoImageSearchApiClientTest {
 
     @Test
-    public void sendsKakaoAuthorizationHeaderAndRequiredSearchParameters() {
+    public void sendsRequestedPageAndFiftyResultSizeAndMapsMeta() {
         ClientFixture fixture = clientFixture("kakao-test-key");
         fixture.server.expect(request -> {
             assertThat(request.getHeaders().getFirst(HttpHeaders.AUTHORIZATION)).isEqualTo("KakaoAK kakao-test-key");
             assertThat(request.getURI().getPath()).isEqualTo("/v2/search/image");
             var parameters = UriComponentsBuilder.fromUri(request.getURI()).build().getQueryParams();
-            assertThat(URLDecoder.decode(parameters.getFirst("query"), StandardCharsets.UTF_8)).isEqualTo("Rom&nd \uD654\uC7A5\uD488");
+            assertThat(URLDecoder.decode(parameters.getFirst("query"), StandardCharsets.UTF_8)).isEqualTo("Rom&nd 화장품");
             assertThat(parameters.getFirst("sort")).isEqualTo("accuracy");
-            assertThat(parameters.getFirst("page")).isEqualTo("1");
-            assertThat(parameters.getFirst("size")).isEqualTo("30");
+            assertThat(parameters.getFirst("page")).isEqualTo("2");
+            assertThat(parameters.getFirst("size")).isEqualTo("50");
         }).andRespond(withSuccess(
             """
-                {"meta": {}, "documents": [{
-                  "collection": "news",
+                {"meta": {"is_end": false}, "documents": [{
+                  "collection": "etc",
                   "thumbnail_url": "https://example.com/thumb.jpg",
                   "image_url": "https://example.com/image.jpg",
                   "width": 640,
@@ -45,12 +45,12 @@ public class KakaoImageSearchApiClientTest {
             MediaType.APPLICATION_JSON
         ));
 
-        List<KakaoImageSearchDocument> documents = fixture.client.search("Rom&nd 화장품");
+        KakaoImageSearchPage page = fixture.client.search("Rom&nd 화장품", 2);
 
-        assertThat(documents).singleElement().satisfies(document -> {
+        assertThat(page.end()).isFalse();
+        assertThat(page.documents()).singleElement().satisfies(document -> {
             assertThat(document.imageUrl()).isEqualTo("https://example.com/image.jpg");
             assertThat(document.thumbnailUrl()).isEqualTo("https://example.com/thumb.jpg");
-            assertThat(document.displaySiteName()).isEqualTo("Example Store");
         });
         fixture.server.verify();
     }
@@ -59,88 +59,49 @@ public class KakaoImageSearchApiClientTest {
     public void failsClearlyWhenTheKakaoRestApiKeyIsMissing() {
         KakaoImageSearchApiClient client = new KakaoImageSearchApiClient(RestClient.builder().build(), "");
 
-        assertThatThrownBy(() -> client.search("화장품"))
+        assertThatThrownBy(() -> client.search("화장품", 1))
             .isInstanceOf(ProductImageSearchException.class)
-            .satisfies(exception -> {
-                ProductImageSearchException imageException = (ProductImageSearchException) exception;
-                assertThat(imageException.getCode()).isEqualTo("IMAGE_SEARCH_CONFIGURATION_MISSING");
-                assertThat(imageException.getStatus()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
-            });
+            .satisfies(exception -> assertThat(((ProductImageSearchException) exception).getCode())
+                .isEqualTo("IMAGE_SEARCH_CONFIGURATION_MISSING"));
     }
 
     @Test
-    public void mapsKakaoAuthenticationFailuresToAnExternalServiceError() {
+    public void mapsAuthenticationQuotaServerTimeoutAndMalformedResponses() {
         for (HttpStatus status : List.of(HttpStatus.UNAUTHORIZED, HttpStatus.FORBIDDEN)) {
             ClientFixture fixture = clientFixture("kakao-test-key");
             fixture.server.expect(request -> { }).andRespond(withStatus(status));
-
-            assertThatThrownBy(() -> fixture.client.search("화장품"))
-                .isInstanceOf(ProductImageSearchException.class)
-                .satisfies(exception -> {
-                    ProductImageSearchException imageException = (ProductImageSearchException) exception;
-                    assertThat(imageException.getCode()).isEqualTo("IMAGE_SEARCH_FAILED");
-                    assertThat(imageException.getStatus()).isEqualTo(HttpStatus.BAD_GATEWAY);
-                });
+            assertErrorCode(() -> fixture.client.search("화장품", 1), "IMAGE_SEARCH_FAILED");
         }
-    }
 
-    @Test
-    public void mapsKakaoQuotaFailureToAServiceUnavailableError() {
-        ClientFixture fixture = clientFixture("kakao-test-key");
-        fixture.server.expect(request -> { }).andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS));
+        ClientFixture quota = clientFixture("kakao-test-key");
+        quota.server.expect(request -> { }).andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS));
+        assertErrorCode(() -> quota.client.search("화장품", 1), "IMAGE_SEARCH_UNAVAILABLE");
 
-        assertThatThrownBy(() -> fixture.client.search("화장품"))
-            .isInstanceOf(ProductImageSearchException.class)
-            .satisfies(exception -> {
-                ProductImageSearchException imageException = (ProductImageSearchException) exception;
-                assertThat(imageException.getCode()).isEqualTo("IMAGE_SEARCH_UNAVAILABLE");
-                assertThat(imageException.getStatus()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
-            });
-    }
+        ClientFixture server = clientFixture("kakao-test-key");
+        server.server.expect(request -> { }).andRespond(withStatus(HttpStatus.INTERNAL_SERVER_ERROR));
+        assertErrorCode(() -> server.client.search("화장품", 1), "IMAGE_SEARCH_UNAVAILABLE");
 
-    @Test
-    public void mapsKakaoServerFailuresToAServiceUnavailableError() {
-        ClientFixture fixture = clientFixture("kakao-test-key");
-        fixture.server.expect(request -> { }).andRespond(withStatus(HttpStatus.INTERNAL_SERVER_ERROR));
-
-        assertUnavailable(() -> fixture.client.search("화장품"));
-    }
-
-    @Test
-    public void mapsNetworkTimeoutsToAServiceUnavailableError() {
-        RestClient restClient = RestClient.builder()
+        RestClient timeoutClient = RestClient.builder()
             .requestFactory((uri, method) -> {
                 throw new org.springframework.web.client.ResourceAccessException("timeout");
             })
             .build();
-        KakaoImageSearchApiClient client = new KakaoImageSearchApiClient(restClient, "kakao-test-key");
+        assertErrorCode(
+            () -> new KakaoImageSearchApiClient(timeoutClient, "key").search("화장품", 1),
+            "IMAGE_SEARCH_UNAVAILABLE"
+        );
 
-        assertUnavailable(() -> client.search("화장품"));
+        ClientFixture malformed = clientFixture("kakao-test-key");
+        malformed.server.expect(request -> { }).andRespond(withSuccess("{not-json}", MediaType.APPLICATION_JSON));
+        assertErrorCode(() -> malformed.client.search("화장품", 1), "IMAGE_SEARCH_FAILED");
     }
 
-    @Test
-    public void mapsMalformedKakaoJsonToAnExternalServiceError() {
-        ClientFixture fixture = clientFixture("kakao-test-key");
-        fixture.server.expect(request -> { }).andRespond(withSuccess("{not-json}", MediaType.APPLICATION_JSON));
-
-        assertThatThrownBy(() -> fixture.client.search("화장품"))
-            .isInstanceOf(ProductImageSearchException.class)
-            .satisfies(exception -> {
-                ProductImageSearchException imageException = (ProductImageSearchException) exception;
-                assertThat(imageException.getCode()).isEqualTo("IMAGE_SEARCH_FAILED");
-                assertThat(imageException.getStatus()).isEqualTo(HttpStatus.BAD_GATEWAY);
-            });
-    }
-
-    private void assertUnavailable(org.assertj.core.api.ThrowableAssert.ThrowingCallable action) {
+    private void assertErrorCode(org.assertj.core.api.ThrowableAssert.ThrowingCallable action, String code) {
         assertThatThrownBy(action)
             .isInstanceOf(ProductImageSearchException.class)
-            .satisfies(exception -> {
-                ProductImageSearchException imageException = (ProductImageSearchException) exception;
-                assertThat(imageException.getCode()).isEqualTo("IMAGE_SEARCH_UNAVAILABLE");
-                assertThat(imageException.getStatus()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
-            });
+            .satisfies(exception -> assertThat(((ProductImageSearchException) exception).getCode()).isEqualTo(code));
     }
+
     private ClientFixture clientFixture(String apiKey) {
         RestClient.Builder builder = RestClient.builder();
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();

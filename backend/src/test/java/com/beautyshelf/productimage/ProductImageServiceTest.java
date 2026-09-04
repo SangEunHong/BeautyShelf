@@ -50,6 +50,37 @@ public class ProductImageServiceTest {
         verify(product, never()).updateImage(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
     }
 
+    @Test
+    public void reusesTheCurrentUsersMatchingAccessibleImageAsTheFirstCandidate() {
+        ProductRepository repository = mock(ProductRepository.class);
+        Product matching = mock(Product.class);
+        when(matching.getBrand()).thenReturn(" Rom&nd ");
+        when(matching.getProductName()).thenReturn("Juicy   Tint");
+        when(matching.getImageUrl()).thenReturn("https://saved.example/product.jpg");
+        when(matching.getImageSourceUrl()).thenReturn("https://shop.example/product/1");
+        when(repository.findTop50ByUserIdAndImageUrlIsNotNullOrderByUpdatedAtDesc(10L)).thenReturn(java.util.List.of(matching));
+
+        ProductImageProvider provider = mock(ProductImageProvider.class);
+        when(provider.findCandidates(org.mockito.ArgumentMatchers.any())).thenReturn(java.util.List.of(
+            new ProductImageCandidateResponse("판매처", "https://new.example/1.jpg", null, null, "판매처", 100),
+            new ProductImageCandidateResponse("판매처", "https://new.example/2.jpg", null, null, "판매처", 90),
+            new ProductImageCandidateResponse("판매처", "https://new.example/3.jpg", null, null, "판매처", 80)
+        ));
+        ProductImageService service = new ProductImageService(
+            provider,
+            repository,
+            mock(AcquisitionEventRepository.class),
+            verifier(ProductImageUrlVerificationResult.VALID)
+        );
+
+        assertThat(service.findCandidates(10L, "rom&nd", "Juicy Tint", null))
+            .extracting(ProductImageCandidateResponse::imageUrl)
+            .containsExactly(
+                "https://saved.example/product.jpg",
+                "https://new.example/1.jpg",
+                "https://new.example/2.jpg"
+            );
+    }
     private ProductImageService service(ProductRepository repository, ProductImageUrlVerifier verifier) {
         return new ProductImageService(
             mock(ProductImageProvider.class),

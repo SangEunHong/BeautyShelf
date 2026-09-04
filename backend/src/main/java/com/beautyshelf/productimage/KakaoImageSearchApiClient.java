@@ -1,5 +1,6 @@
 package com.beautyshelf.productimage;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import java.time.Duration;
 import java.util.List;
 import org.slf4j.Logger;
@@ -20,8 +21,7 @@ public class KakaoImageSearchApiClient implements KakaoImageSearchClient {
     private static final Logger log = LoggerFactory.getLogger(KakaoImageSearchApiClient.class);
     private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(5);
     private static final Duration READ_TIMEOUT = Duration.ofSeconds(8);
-    private static final int PAGE = 1;
-    private static final int SIZE = 30;
+    private static final int SIZE = 50;
 
     private final RestClient restClient;
     private final String restApiKey;
@@ -50,9 +50,12 @@ public class KakaoImageSearchApiClient implements KakaoImageSearchClient {
     }
 
     @Override
-    public List<KakaoImageSearchDocument> search(String query) {
+    public KakaoImageSearchPage search(String query, int page) {
         if (!StringUtils.hasText(query)) {
-            return List.of();
+            return new KakaoImageSearchPage(List.of(), true);
+        }
+        if (page < 1 || page > 2) {
+            throw new IllegalArgumentException("Kakao image search page must be 1 or 2.");
         }
         if (!StringUtils.hasText(restApiKey)) {
             throw ProductImageSearchException.configurationMissing();
@@ -64,7 +67,7 @@ public class KakaoImageSearchApiClient implements KakaoImageSearchClient {
                     .path("/v2/search/image")
                     .queryParam("query", query)
                     .queryParam("sort", "accuracy")
-                    .queryParam("page", PAGE)
+                    .queryParam("page", page)
                     .queryParam("size", SIZE)
                     .build())
                 .header("Authorization", "KakaoAK " + restApiKey)
@@ -78,7 +81,11 @@ public class KakaoImageSearchApiClient implements KakaoImageSearchClient {
                 })
                 .body(KakaoImageSearchResponse.class);
 
-            return searchResponse == null || searchResponse.documents() == null ? List.of() : searchResponse.documents();
+            if (searchResponse == null) {
+                return new KakaoImageSearchPage(List.of(), true);
+            }
+            boolean end = searchResponse.meta() == null || Boolean.TRUE.equals(searchResponse.meta().isEnd());
+            return new KakaoImageSearchPage(searchResponse.documents(), end);
         } catch (ProductImageSearchException exception) {
             log.warn("Kakao image search returned an unavailable or error response");
             throw exception;
@@ -94,6 +101,12 @@ public class KakaoImageSearchApiClient implements KakaoImageSearchClient {
         }
     }
 
-    private record KakaoImageSearchResponse(List<KakaoImageSearchDocument> documents) {
+    private record KakaoImageSearchResponse(
+        KakaoImageSearchMeta meta,
+        List<KakaoImageSearchDocument> documents
+    ) {
+    }
+
+    private record KakaoImageSearchMeta(@JsonProperty("is_end") Boolean isEnd) {
     }
 }
