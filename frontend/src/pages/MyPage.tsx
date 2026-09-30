@@ -17,7 +17,7 @@ import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
 import { EmptyState } from '../components/ui/EmptyState';
-import { PageTitle } from '../components/ui/PageTitle';
+import '../styles/mypage.css';
 import { StatusMessage } from '../components/ui/StatusMessage';
 
 const defaultNotificationSetting: NotificationSetting = {
@@ -303,8 +303,8 @@ export function MyPage() {
 
   if (loading) {
     return (
-      <main className="page">
-        <PageTitle title="마이페이지" eyebrow="Account" description="내 계정과 알림 설정을 확인하고 있어요." />
+      <main className="page account-view">
+        <header className="account-heading"><h1>마이페이지</h1><p>내 계정과 알림 설정을 관리하세요.</p></header>
         <StatusMessage>마이페이지 정보를 불러오는 중입니다.</StatusMessage>
       </main>
     );
@@ -312,8 +312,8 @@ export function MyPage() {
 
   if (!profile) {
     return (
-      <main className="page">
-        <PageTitle title="마이페이지" eyebrow="Account" />
+      <main className="page account-view">
+        <header className="account-heading"><h1>마이페이지</h1><p>내 계정과 알림 설정을 관리하세요.</p></header>
         {errorMessage && <StatusMessage tone="error">{errorMessage}</StatusMessage>}
         <EmptyState title="계정 정보를 표시할 수 없습니다." description="잠시 후 다시 시도해주세요." />
       </main>
@@ -321,27 +321,27 @@ export function MyPage() {
   }
 
   return (
-    <main className="page">
-      <PageTitle
-        title="마이페이지"
-        eyebrow="Account"
-        description="기본 정보, 알림 기준, 카카오 연결 상태를 한 곳에서 확인합니다."
-      />
+    <main className="page account-view">
+      <header className="account-heading"><h1>마이페이지</h1><p>내 계정과 알림 설정을 관리하세요.</p></header>
 
       {message && <StatusMessage tone="success">{message}</StatusMessage>}
       {errorMessage && <StatusMessage tone="error">{errorMessage}</StatusMessage>}
 
-      <section className="mypage-grid">
-        <Card className="mypage-profile-card">
-          <div className="section-title-row">
+      <section className="account-grid">
+        <Card className="account-profile-card">
+          <div className="account-profile-summary">
+            <span className="account-avatar" aria-hidden="true">{profile.nickname.slice(0, 1)}</span>
+            <div><h2>{profile.nickname}</h2><p>{profile.email}</p><Badge tone="lavender">{profile.loginType}</Badge></div>
+          </div>
+          <div className="account-section-heading">
             <div>
               <h2>기본 정보</h2>
-              <p>이메일은 로그인 식별자로 사용되어 이번 단계에서는 수정하지 않습니다.</p>
+              <p>이메일은 로그인에 사용되며 변경할 수 없습니다.</p>
             </div>
             <Badge tone="lavender">{profile.loginType}</Badge>
           </div>
 
-          <dl className="profile-summary-list">
+          <dl className="account-summary">
             <div>
               <dt>이메일</dt>
               <dd title={profile.email}>{profile.email}</dd>
@@ -356,7 +356,7 @@ export function MyPage() {
             </div>
           </dl>
 
-          <form className="stack-form" onSubmit={handleProfileSubmit}>
+          <form className="account-form" onSubmit={handleProfileSubmit}>
             <label>
               닉네임
               <input
@@ -374,8 +374,8 @@ export function MyPage() {
           </form>
         </Card>
 
-        <Card className="mypage-password-card">
-          <div className="section-title-row">
+        <Card className="account-password-card">
+          <div className="account-section-heading">
             <div>
               <h2>비밀번호 변경</h2>
               <p>현재 비밀번호를 확인한 뒤 새 비밀번호로 변경할 수 있어요.</p>
@@ -383,9 +383,9 @@ export function MyPage() {
           </div>
 
           {profile.loginType === 'KAKAO' ? (
-            <p className="mypage-password-notice">카카오 계정으로 가입한 사용자는 별도의 비밀번호를 사용하지 않아요.</p>
+            <p className="account-password-notice">카카오 계정으로 가입한 사용자는 별도의 비밀번호를 사용하지 않아요.</p>
           ) : (
-            <form className="stack-form mypage-password-form" noValidate onSubmit={handlePasswordChange}>
+            <form className="account-form account-password-form" noValidate onSubmit={handlePasswordChange}>
               <label>
                 현재 비밀번호
                 <span className="password-field">
@@ -415,7 +415,7 @@ export function MyPage() {
 
               {currentPasswordVerified && (
                 <>
-                  <p className="mypage-password-confirmed">현재 비밀번호가 확인되었습니다.</p>
+                  <p className="account-password-confirmed">현재 비밀번호가 확인되었습니다.</p>
                   <label>
                     새 비밀번호
                     <span className="password-field">
@@ -463,14 +463,14 @@ export function MyPage() {
                 </>
               )}
 
-              {passwordMessage && <p className="mypage-password-message is-success">{passwordMessage}</p>}
-              {passwordError && <p className="mypage-password-message is-error">{passwordError}</p>}
+              {passwordMessage && <p className="account-password-message is-success">{passwordMessage}</p>}
+              {passwordError && <p className="account-password-message is-error">{passwordError}</p>}
             </form>
           )}
         </Card>
 
-        <Card>
-          <div className="section-title-row">
+        <Card className="account-settings-card">
+          <div className="account-section-heading">
             <div>
               <h2>앱 알림</h2>
               <p>보유 제품의 기한을 기준으로 D-90, D-60, D-30, D-7, D-Day에 알림을 만들어요.</p>
@@ -480,8 +480,8 @@ export function MyPage() {
             </Badge>
           </div>
 
-          <form className="stack-form" onSubmit={handleSettingsSubmit}>
-            <label className="toggle-row">
+          <form className="account-form" onSubmit={handleSettingsSubmit}>
+            <label className="account-toggle">
               <input
                 checked={settings.expiryAlertEnabled}
                 onChange={(event) => updateSetting('expiryAlertEnabled', event.target.checked)}
@@ -490,7 +490,7 @@ export function MyPage() {
               <span>유통기한 알림을 받을게요</span>
             </label>
 
-            <label className="toggle-row">
+            <label className="account-toggle">
               <input
                 checked={settings.expiredAlertEnabled}
                 onChange={(event) => updateSetting('expiredAlertEnabled', event.target.checked)}
@@ -499,7 +499,7 @@ export function MyPage() {
               <span>기한이 지난 제품 알림을 받을게요</span>
             </label>
 
-            <label className="notification-time-field">
+            <label className="account-time">
               알림 받을 시간
               <input
                 onChange={(event) => updateSetting('alertTime', event.target.value)}
@@ -511,7 +511,7 @@ export function MyPage() {
               <small>기본 알림 시간은 오전 7시예요.</small>
             </label>
 
-            <label className="toggle-row">
+            <label className="account-toggle">
               <input
                 checked={settings.chatbotAlertEnabled}
                 onChange={(event) => updateSetting('chatbotAlertEnabled', event.target.checked)}
@@ -527,16 +527,16 @@ export function MyPage() {
         </Card>
       </section>
 
-      <section aria-labelledby="withdrawal-title" className="mypage-account-management">
-        <Card className="mypage-withdrawal-card">
-          <div className="mypage-withdrawal-copy">
+      <section aria-labelledby="withdrawal-title" className="account-account-management">
+        <Card className="account-withdrawal-card">
+          <div className="account-withdrawal-copy">
             <p className="eyebrow">Account management</p>
             <h2 id="withdrawal-title">회원 탈퇴</h2>
             <p>탈퇴하면 등록한 제품, 알림, 이미지, 소셜·챗봇 연결을 포함한 모든 정보가 삭제됩니다.</p>
             <p>삭제된 정보는 복구할 수 없습니다.</p>
             <p>동일한 이메일 또는 카카오 계정으로는 탈퇴 후 7일이 지나야 다시 가입할 수 있습니다.</p>
           </div>
-          <div className="mypage-withdrawal-actions">
+          <div className="account-withdrawal-actions">
             <Button onClick={openWithdrawalModal} variant="danger">회원 탈퇴</Button>
           </div>
         </Card>
@@ -544,7 +544,7 @@ export function MyPage() {
 
       {withdrawalModalOpen && (
         <div
-          className="withdrawal-modal-backdrop"
+          className="account-modal-backdrop"
           onMouseDown={(event) => {
             if (event.target === event.currentTarget) {
               closeWithdrawalModal();
@@ -555,21 +555,21 @@ export function MyPage() {
             aria-describedby="withdrawal-modal-description"
             aria-labelledby="withdrawal-modal-title"
             aria-modal="true"
-            className="withdrawal-modal"
+            className="account-modal"
             role="dialog"
           >
-            <div className="withdrawal-modal__header">
+            <div className="account-modal__header">
               <p className="eyebrow">Account management</p>
               <h2 id="withdrawal-modal-title">정말 탈퇴하시겠어요?</h2>
               <p id="withdrawal-modal-description">탈퇴하면 모든 회원 정보와 사용자 데이터가 삭제되며 복구할 수 없습니다.</p>
             </div>
 
-            <ul className="withdrawal-modal__notice-list">
+            <ul className="account-modal__notice-list">
               <li>등록한 제품, 알림, 이미지, 소셜·챗봇 연결이 모두 삭제됩니다.</li>
               <li>동일한 이메일 또는 카카오 계정으로는 7일 후에 다시 가입할 수 있습니다.</li>
             </ul>
 
-            <div className="withdrawal-modal__fields">
+            <div className="account-modal__fields">
               <label htmlFor="withdrawal-confirmation">
                 확인 문구
                 <input
@@ -618,7 +618,7 @@ export function MyPage() {
               <StatusMessage aria-live="assertive" tone="error">{withdrawalError}</StatusMessage>
             )}
 
-            <div className="withdrawal-modal__actions">
+            <div className="account-modal__actions">
               <Button disabled={withdrawing} onClick={closeWithdrawalModal} variant="secondary">취소</Button>
               <Button disabled={!canWithdraw} onClick={handleWithdrawal} variant="danger">
                 {withdrawing ? '처리 중...' : '회원 탈퇴'}

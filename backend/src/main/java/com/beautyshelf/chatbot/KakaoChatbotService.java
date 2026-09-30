@@ -323,7 +323,7 @@ public class KakaoChatbotService {
     private SkillResult registerQuickProduct(User user, String utterance) {
         try {
             QuickRegistrationCommand command = parseQuickRegistration(utterance);
-            Long categoryId = findDefaultEtcCategoryId()
+            Long categoryId = findDefaultUnclassifiedCategoryId()
                 .orElseThrow(() -> new IllegalStateException("Default category not found."));
 
             List<ProductUnitRequest> units = new ArrayList<>();
@@ -337,7 +337,7 @@ public class KakaoChatbotService {
                 ));
             }
 
-            productService.createProduct(
+            productService.createProductForInternalFallback(
                 user.getId(),
                 new ProductCreateRequest(
                     ProductType.NORMAL,
@@ -447,12 +447,11 @@ public class KakaoChatbotService {
         throw new IllegalArgumentException("상태는 미개봉 또는 사용중만 입력할 수 있어요.");
     }
 
-    private Optional<Long> findDefaultEtcCategoryId() {
+    private Optional<Long> findDefaultUnclassifiedCategoryId() {
         List<Category> categories = categoryRepository.findAll();
         Optional<Category> parentEtc = categories.stream()
-            .filter(Category::isActive)
             .filter(category -> category.getParentId() == null)
-            .filter(category -> "기타".equals(category.getName()))
+            .filter(category -> Category.INTERNAL_FALLBACK_NAME.equals(category.getName()))
             .findFirst();
 
         if (parentEtc.isEmpty()) {
@@ -460,9 +459,8 @@ public class KakaoChatbotService {
         }
 
         return categories.stream()
-            .filter(Category::isActive)
             .filter(category -> parentEtc.get().getId().equals(category.getParentId()))
-            .filter(category -> "기타".equals(category.getName()))
+            .filter(category -> Category.INTERNAL_FALLBACK_NAME.equals(category.getName()))
             .map(Category::getId)
             .findFirst()
             .or(() -> parentEtc.map(Category::getId));

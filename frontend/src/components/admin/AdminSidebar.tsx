@@ -1,27 +1,22 @@
 import { NavLink, useNavigate } from 'react-router-dom';
-import { getSavedUser, logout } from '../../auth/authStore';
+import { getSavedUser, revokeAndLogout } from '../../auth/authStore';
+import { AppIcon, AppIconName } from '../ui/AppIcon';
 
 type AdminSidebarProps = {
   isOpen: boolean;
   onNavigate: () => void;
 };
 
-type AdminIconName = 'dashboard' | 'users' | 'categories';
+type AdminIconName = 'home' | 'user' | 'grid' | 'tag' | 'bellRing' | 'info' | 'chart';
 
-const menuItems: { label: string; path: string; icon: AdminIconName }[] = [
-  { label: '대시보드', path: '/admin', icon: 'dashboard' },
-  { label: '회원 관리', path: '/admin/users', icon: 'users' },
-  { label: '카테고리 관리', path: '/admin/categories', icon: 'categories' },
+const menuGroups: { label: string; items: { label: string; path: string; icon: AdminIconName }[] }[] = [
+  { label: '개요', items: [{ label: '대시보드', path: '/admin', icon: 'home' }] },
+  { label: '관리', items: [{ label: '회원 관리', path: '/admin/users', icon: 'user' }, { label: '제품 현황', path: '/admin/products', icon: 'grid' }, { label: '카테고리 관리', path: '/admin/categories', icon: 'tag' }] },
+  { label: '시스템', items: [{ label: '알림 현황', path: '/admin/notifications', icon: 'bellRing' }, { label: '관리자 활동 로그', path: '/admin/activity-logs', icon: 'info' }, { label: 'OCR 모니터링', path: '/admin/ocr-monitoring', icon: 'chart' }] },
 ];
 
 function AdminSidebarIcon({ name }: { name: AdminIconName }) {
-  if (name === 'dashboard') {
-    return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12 12 5l8 7v7H4z" /><path d="M9 19v-5h6v5" /></svg>;
-  }
-  if (name === 'users') {
-    return <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3" /><path d="M3.5 19c.7-3.1 2.5-4.7 5.5-4.7s4.8 1.6 5.5 4.7" /><path d="M16 7h4" /><path d="M18 5v4" /></svg>;
-  }
-  return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5.5h14v5H5z" /><path d="M5 13.5h14v5H5z" /><path d="M8 8h.01M8 16h.01" /></svg>;
+  return <AppIcon name={name as AppIconName} />;
 }
 
 export function AdminSidebar({ isOpen, onNavigate }: AdminSidebarProps) {
@@ -30,8 +25,11 @@ export function AdminSidebar({ isOpen, onNavigate }: AdminSidebarProps) {
   const displayName = user?.nickname ?? '관리자';
   const displayEmail = user?.email ?? 'BeautyShelf administrator';
 
-  function handleLogout() {
-    logout();
+  async function handleLogout() {
+    const revoked = await revokeAndLogout();
+    if (!revoked) {
+      sessionStorage.setItem('beautyshelf.authNotice', '이 기기에서는 로그아웃했지만 다른 기기의 로그인 종료 여부를 확인하지 못했습니다. 다시 시도해주세요.');
+    }
     onNavigate();
     navigate('/login', { replace: true });
   }
@@ -39,9 +37,9 @@ export function AdminSidebar({ isOpen, onNavigate }: AdminSidebarProps) {
   return (
     <aside className={isOpen ? 'admin-sidebar is-open' : 'admin-sidebar'} id="admin-sidebar-drawer" aria-label="관리자 메뉴">
       <div className="admin-sidebar__top">
-        <NavLink className="admin-sidebar__brand" to="/admin" onClick={onNavigate}>BeautyShelf</NavLink>
+        <NavLink className="admin-sidebar__brand" to="/admin" onClick={onNavigate}>Admin<small>BeautyShelf 관리자</small></NavLink>
         <button aria-label="메뉴 닫기" className="admin-sidebar__drawer-close" type="button" onClick={onNavigate}>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12" /><path d="m18 6-12 12" /></svg>
+          <AppIcon name="close" />
         </button>
       </div>
 
@@ -55,19 +53,7 @@ export function AdminSidebar({ isOpen, onNavigate }: AdminSidebarProps) {
       </div>
 
       <nav className="admin-sidebar__nav" aria-label="관리자 주요 메뉴">
-        <p className="admin-sidebar__section-title">Management</p>
-        {menuItems.map((item) => (
-          <NavLink
-            className={({ isActive }) => (isActive ? 'admin-sidebar__nav-link is-active' : 'admin-sidebar__nav-link')}
-            end={item.path === '/admin'}
-            key={item.path}
-            to={item.path}
-            onClick={onNavigate}
-          >
-            <span className="admin-sidebar__icon"><AdminSidebarIcon name={item.icon} /></span>
-            <span>{item.label}</span>
-          </NavLink>
-        ))}
+        {menuGroups.map((group) => <div className="admin-sidebar__nav-group" key={group.label}><p className="admin-sidebar__section-title">{group.label}</p>{group.items.map((item) => <NavLink className={({ isActive }) => (isActive ? 'admin-sidebar__nav-link is-active' : 'admin-sidebar__nav-link')} end={item.path === '/admin'} key={item.path} to={item.path} onClick={onNavigate}><span className="admin-sidebar__icon"><AdminSidebarIcon name={item.icon} /></span><span>{item.label}</span></NavLink>)}</div>)}
       </nav>
 
       <div className="admin-sidebar__footer">

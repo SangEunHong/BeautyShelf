@@ -2,6 +2,7 @@ package com.beautyshelf.user;
 
 import java.util.List;
 import java.util.Optional;
+import java.time.LocalDateTime;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -29,6 +30,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
     long countByRoleAndLoginTypeAndStatusIn(UserRole role, LoginType loginType, List<UserStatus> statuses);
 
     List<User> findTop5ByRoleAndStatusInOrderByCreatedAtDesc(UserRole role, List<UserStatus> statuses);
+    List<User> findByRoleAndStatusInAndCreatedAtAfterOrderByCreatedAtAsc(UserRole role, List<UserStatus> statuses, LocalDateTime createdAt);
 
     @Query(
         value = """

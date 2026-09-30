@@ -6,6 +6,8 @@ import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import com.beautyshelf.security.AuthenticatedUser;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -33,30 +35,33 @@ public class AdminCategoryController {
 
     @PostMapping
     public ResponseEntity<ApiResponse<AdminCategoryResponse>> createCategory(
+        @AuthenticationPrincipal AuthenticatedUser principal,
         @Valid @RequestBody AdminCategoryCreateRequest request
     ) {
         return ResponseEntity.status(HttpStatus.CREATED)
-            .body(ApiResponse.ok(adminCategoryService.createCategory(request)));
+            .body(ApiResponse.ok(adminCategoryService.createCategory(principal.userId(), request)));
     }
 
     @PatchMapping("/{categoryId}")
     public ApiResponse<AdminCategoryResponse> updateCategory(
+        @AuthenticationPrincipal AuthenticatedUser principal,
         @PathVariable Long categoryId,
         @RequestBody AdminCategoryUpdateRequest request
     ) {
-        return ApiResponse.ok(adminCategoryService.updateCategory(categoryId, request));
+        return ApiResponse.ok(adminCategoryService.updateCategory(principal.userId(), categoryId, request));
     }
 
     @PatchMapping("/order")
     public ApiResponse<List<AdminCategoryResponse>> updateOrder(
+        @AuthenticationPrincipal AuthenticatedUser principal,
         @RequestBody AdminCategoryOrderRequest request
     ) {
-        return ApiResponse.ok(adminCategoryService.updateOrder(request));
+        return ApiResponse.ok(adminCategoryService.updateOrder(principal.userId(), request));
     }
 
     @DeleteMapping("/{categoryId}")
-    public ResponseEntity<Void> deleteCategory(@PathVariable Long categoryId) {
-        adminCategoryService.deleteCategory(categoryId);
+    public ResponseEntity<Void> deleteCategory(@AuthenticationPrincipal AuthenticatedUser principal, @PathVariable Long categoryId) {
+        adminCategoryService.deleteCategory(principal.userId(), categoryId);
         return ResponseEntity.noContent().build();
     }
 }

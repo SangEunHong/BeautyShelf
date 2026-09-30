@@ -7,8 +7,9 @@ import {
 import { getUserProfile, type UserProfile } from '../api/userApi';
 import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
-import { PageTitle } from '../components/ui/PageTitle';
+import '../styles/chatbot.css';
 import { StatusMessage } from '../components/ui/StatusMessage';
+import { AppIcon } from '../components/ui/AppIcon';
 
 type ConnectionState = 'DISCONNECTED' | 'PENDING' | 'CONNECTED' | 'EXPIRED';
 type CommandCategoryId = 'today' | 'expiry' | 'status' | 'products';
@@ -309,33 +310,25 @@ export function ChatbotPage() {
 
   if (loading) {
     return (
-      <main className="page chatbot-page">
-        <PageTitle
-          description="카카오톡 채널과 BeautyShelf 계정을 연결해 만료 예정 제품과 오늘 먼저 사용할 제품을 빠르게 확인하세요."
-          eyebrow="KAKAOTALK"
-          title="챗봇 연결"
-        />
+      <main className="page bot-view-page">
+        <header className="bot-view-page-heading"><h1>챗봇 연결</h1><p>카카오톡 채널과 BeautyShelf 계정을 연결해 만료 예정 제품과 오늘 먼저 사용할 제품을 빠르게 확인하세요.</p></header>
         <StatusMessage>챗봇 연결 정보를 불러오는 중입니다.</StatusMessage>
       </main>
     );
   }
 
   return (
-    <main className="page chatbot-page">
-      <PageTitle
-        description="카카오톡 채널과 BeautyShelf 계정을 연결해 만료 예정 제품과 오늘 먼저 사용할 제품을 빠르게 확인하세요."
-        eyebrow="KAKAOTALK"
-        title="챗봇 연결"
-      />
+    <main className="page bot-view-page">
+      <header className="bot-view-page-heading"><h1>챗봇 연결</h1><p>카카오톡 채널과 BeautyShelf 계정을 연결해 만료 예정 제품과 오늘 먼저 사용할 제품을 빠르게 확인하세요.</p></header>
 
       {message && <StatusMessage aria-live="polite" tone="success">{message}</StatusMessage>}
       {errorMessage && <StatusMessage aria-live="polite" role="alert" tone="error">{errorMessage}</StatusMessage>}
 
-      <section className="chatbot-connection-layout">
-        <article className="chatbot-connection-card">
-          <div className="chatbot-connection-card__heading">
+      <section className="bot-view-connection-layout">
+        <article className="ui-card ui-card--default bot-view-connection-card">
+          <div className="bot-view-connection-card__heading">
             <div>
-              <p className="ui-eyebrow">CONNECTION</p>
+              <span className="bot-view-icon" aria-hidden="true"><AppIcon name="chat" /></span><p className="ui-eyebrow">CONNECTION</p>
               <h2>{connectionState === 'DISCONNECTED' ? '카카오톡과 연결하기' : connectionState === 'PENDING' ? '연결 코드를 발급했어요' : connectionState === 'EXPIRED' ? '연결 코드가 만료되었어요' : '카카오톡 연결 완료'}</h2>
               <p>{connectionState === 'DISCONNECTED'
                 ? '카카오톡에서 제품 상태와 사용기한을 빠르게 확인할 수 있어요.'
@@ -349,7 +342,7 @@ export function ChatbotPage() {
           </div>
 
           {connectionState === 'DISCONNECTED' && (
-            <div className="chatbot-connection-card__empty">
+            <div className="bot-view-connection-card__empty">
               <Button disabled={issuingCode} onClick={() => void handleIssueCode()}>
                 {issuingCode ? '발급 중' : '연결 코드 발급'}
               </Button>
@@ -357,17 +350,17 @@ export function ChatbotPage() {
           )}
 
           {connectionState === 'PENDING' && (
-            <div className="chatbot-connection-card__pending">
-              <div className="chatbot-code-box">
+            <div className="bot-view-connection-card__pending">
+              <div className="bot-view-code-box">
                 <span>카카오톡 입력 문구</span>
                 <strong>{connectionPhrase}</strong>
                 <div>
                   <b>남은 시간 {formatRemainingTime(expiresAt, currentTime)}</b>
-                  <button onClick={() => void handleCopy(connectionPhrase, '연결 문구를 복사했습니다.')} type="button">연결 문구 복사</button>
+                  <Button size="sm" variant="secondary" onClick={() => void handleCopy(connectionPhrase, '연결 문구를 복사했습니다.')} type="button">연결 문구 복사</Button>
                 </div>
               </div>
-              <p className="chatbot-security-notice">이 코드는 한 번만 사용할 수 있습니다.</p>
-              <div className="chatbot-connection-card__actions">
+              <p className="bot-view-security-notice">이 코드는 한 번만 사용할 수 있습니다.</p>
+              <div className="bot-view-connection-card__actions">
                 <Button disabled={!channelUrl} onClick={handleOpenChannel} variant="kakao">카카오톡 채널 열기</Button>
                 <Button disabled={issuingCode} onClick={() => void handleIssueCode()} variant="ghost">
                   {issuingCode ? '발급 중' : '새 코드 발급'}
@@ -377,7 +370,7 @@ export function ChatbotPage() {
           )}
 
           {connectionState === 'EXPIRED' && (
-            <div className="chatbot-connection-card__empty">
+            <div className="bot-view-connection-card__empty">
               <strong>연결 코드가 만료되었습니다.</strong>
               <span>기존 코드는 더 이상 사용할 수 없습니다. 새 코드를 발급해 다시 연결해 주세요.</span>
               <Button disabled={issuingCode} onClick={() => void handleIssueCode()}>
@@ -387,26 +380,26 @@ export function ChatbotPage() {
           )}
 
           {connectionState === 'CONNECTED' && (
-            <div className="chatbot-connection-card__connected">
+            <div className="bot-view-connection-card__connected">
               <div>
                 <strong>이제 카카오톡에서 제품 상태와 사용기한을 조회할 수 있습니다.</strong>
               </div>
-              <div className="chatbot-connection-card__connected-actions">
+              <div className="bot-view-connection-card__connected-actions">
                 <Button disabled={!channelUrl} onClick={handleOpenChannel} variant="kakao">카카오톡 채널 열기</Button>
-                <Button className="chatbot-disconnect-button" onClick={openDisconnectModal} ref={disconnectButtonRef} variant="ghost">연결 해제</Button>
+                <Button className="bot-view-disconnect-button" onClick={openDisconnectModal} ref={disconnectButtonRef} variant="ghost">연결 해제</Button>
               </div>
             </div>
           )}
         </article>
 
         {connectionState === 'CONNECTED' ? (
-          <article className="chatbot-command-card">
-            <div className="chatbot-command-card__heading">
+          <article className="ui-card ui-card--default bot-view-command-card">
+            <div className="bot-view-command-card__heading">
               <p className="ui-eyebrow">COMMANDS</p>
               <h2>무엇을 확인할까요?</h2>
               <p>카테고리를 선택하면 카카오톡에서 사용할 수 있는 명령어를 확인할 수 있습니다.</p>
             </div>
-            <div aria-label="챗봇 명령어 카테고리" className="chatbot-command-tabs" role="tablist">
+            <div aria-label="챗봇 명령어 카테고리" className="bot-view-command-tabs" role="tablist">
               {commandCategories.map((category) => (
                 <button
                   aria-selected={selectedCategory === category.id}
@@ -423,14 +416,14 @@ export function ChatbotPage() {
             </div>
             <section
               aria-labelledby={`chatbot-command-tab-${selectedCommands.id}`}
-              className="chatbot-command-panel"
+              className="bot-view-command-panel"
               role="tabpanel"
             >
               <div>
                 <h3>{selectedCommands.label}</h3>
                 <p>{selectedCommands.description}</p>
               </div>
-              <div className="chatbot-command-list">
+              <div className="bot-view-command-list">
                 {selectedCommands.commands.map((command) => (
                   <button key={command} onClick={() => void handleCopy(command, '명령어를 복사했습니다.')} type="button">
                     <span>{command}</span>
@@ -438,11 +431,11 @@ export function ChatbotPage() {
                   </button>
                 ))}
               </div>
-              <p className="chatbot-command-panel__tip">명령어를 눌러 복사한 뒤 카카오톡 채팅창에 붙여넣어 보세요.</p>
+              <p className="bot-view-command-panel__tip">명령어를 눌러 복사한 뒤 카카오톡 채팅창에 붙여넣어 보세요.</p>
             </section>
           </article>
         ) : (
-          <article className="chatbot-guide-card">
+          <article className="ui-card ui-card--default bot-view-guide-card">
             <div>
               <p className="ui-eyebrow">HOW IT WORKS</p>
               <h2>연결 방법</h2>
@@ -459,7 +452,7 @@ export function ChatbotPage() {
 
       {disconnectModalOpen && (
         <div
-          className="chatbot-disconnect-modal-backdrop"
+          className="bot-view-disconnect-modal-backdrop"
           onMouseDown={(event) => {
             if (event.target === event.currentTarget && !disconnecting) closeDisconnectModal();
           }}
@@ -468,7 +461,7 @@ export function ChatbotPage() {
             aria-describedby="chatbot-disconnect-modal-description"
             aria-labelledby="chatbot-disconnect-modal-title"
             aria-modal="true"
-            className="chatbot-disconnect-modal"
+            className="bot-view-disconnect-modal"
             role="dialog"
           >
             <div>
@@ -477,7 +470,7 @@ export function ChatbotPage() {
               <p id="chatbot-disconnect-modal-description">연결을 해제하면 카카오톡에서 BeautyShelf 제품을 조회할 수 없습니다. 언제든 다시 연결할 수 있습니다.</p>
             </div>
             {disconnectError && <StatusMessage role="alert" tone="error">{disconnectError}</StatusMessage>}
-            <div className="chatbot-disconnect-modal__actions">
+            <div className="bot-view-disconnect-modal__actions">
               <Button disabled={disconnecting} onClick={closeDisconnectModal} ref={disconnectCancelButtonRef} variant="secondary">취소</Button>
               <Button disabled={disconnecting} onClick={() => void handleDisconnect()} variant="danger">
                 {disconnecting ? '해제 중' : '연결 해제'}

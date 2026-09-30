@@ -1,0 +1,58 @@
+.figma-shell .app-layout__content > .page.bot-view-page { max-width: 1152px; display: flex; flex-direction: column; gap: calc(var(--ui-space) * 2.5); font-family: var(--ui-font); color: var(--ui-text); }
+.bot-view-page :is(h1, h2, h3, p) { margin: 0; }
+.bot-view-page-heading h1 { font-size: 24px; line-height: 1.4; }
+.bot-view-page-heading p { margin-top: var(--ui-space); color: var(--ui-muted); font-size: 13px; line-height: 1.7; }
+.bot-view-connection-layout { display: grid; grid-template-columns: 320px minmax(0, 1fr); align-items: start; gap: calc(var(--ui-space) * 2.5); }
+.bot-view-page .bot-view-connection-card { padding: 0; overflow: hidden; min-width: 0; }
+.bot-view-connection-card__heading { position: relative; padding: calc(var(--ui-space) * 3); background: linear-gradient(145deg, var(--ui-primary-soft), color-mix(in srgb, var(--ui-primary) 30%, var(--ui-surface))); }
+.bot-view-connection-card__heading::before { content: ''; position: absolute; top: -32px; right: -32px; width: 144px; height: 144px; border-radius: 50%; background: var(--ui-surface); opacity: .2; pointer-events: none; }
+.bot-view-icon { display: grid; place-items: center; width: 56px; height: 56px; border-radius: var(--ui-card-radius); background: var(--ui-surface); color: var(--ui-primary); box-shadow: var(--ui-shadow); margin-bottom: calc(var(--ui-space) * 2); }
+.bot-view-icon svg { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.bot-view-page .ui-eyebrow { font: 700 10px/1.5 var(--ui-font); color: var(--ui-muted); letter-spacing: .12em; margin-bottom: var(--ui-space); }
+.bot-view-connection-card__heading h2 { font: 700 22px/1.5 var(--ui-font); color: var(--ui-primary-hover); overflow-wrap: anywhere; }
+.bot-view-connection-card__heading p:not(.ui-eyebrow) { margin: var(--ui-space) 0 calc(var(--ui-space) * 2); font-size: 12px; color: var(--ui-primary-hover); line-height: 1.8; }
+.bot-view-connection-card__empty, .bot-view-connection-card__pending, .bot-view-connection-card__connected { padding: calc(var(--ui-space) * 3); display: grid; gap: calc(var(--ui-space) * 2); min-width: 0; }
+.bot-view-connection-card__empty > strong, .bot-view-connection-card__connected strong { font-size: 13px; line-height: 1.8; }
+.bot-view-connection-card__empty > span { color: var(--ui-muted); font-size: 12px; line-height: 1.8; }
+.bot-view-code-box { padding: calc(var(--ui-space) * 2); border-radius: var(--ui-radius); border: 1px solid var(--ui-border); background: var(--ui-bg); display: grid; gap: calc(var(--ui-space) * 1.5); }
+.bot-view-code-box > span { font-size: 11px; color: var(--ui-muted); }
+.bot-view-code-box > strong { color: var(--ui-primary-hover); font-size: 24px; line-height: 1.5; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.bot-view-code-box > div { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-space); }
+.bot-view-code-box b { color: var(--ui-warning); font-size: 12px; font-variant-numeric: tabular-nums; }
+.bot-view-page .bot-view-security-notice { color: var(--ui-muted); font-size: 11px; line-height: 1.7; }
+.bot-view-connection-card__actions, .bot-view-connection-card__connected-actions { display: grid; gap: var(--ui-space); }
+.bot-view-page .bot-view-disconnect-button { border: 1px solid var(--ui-border); color: var(--ui-muted); }
+.bot-view-page .bot-view-disconnect-button:hover { color: var(--ui-danger); border-color: var(--ui-danger); }
+.bot-view-page .bot-view-command-card, .bot-view-page .bot-view-guide-card { padding: calc(var(--ui-space) * 3); min-width: 0; }
+.bot-view-command-card h2, .bot-view-guide-card h2 { font: 700 20px/1.5 var(--ui-font); }
+.bot-view-command-card__heading > p:last-child, .bot-view-guide-card > div > p:last-child { margin-top: var(--ui-space); color: var(--ui-muted); font-size: 12px; line-height: 1.8; }
+.bot-view-command-tabs { display: flex; flex-wrap: wrap; gap: var(--ui-space); margin: calc(var(--ui-space) * 2.5) 0; }
+.bot-view-page .bot-view-command-tabs button { width: auto; border: 1px solid var(--ui-border); background: var(--ui-surface); color: var(--ui-muted); padding: 8px 16px; border-radius: 999px; box-shadow: none; font-size: 13px; }
+.bot-view-page .bot-view-command-tabs button.is-selected { color: var(--ui-surface); background: var(--ui-primary); border-color: var(--ui-primary); }
+.bot-view-command-panel h3 { font-size: 14px; }
+.bot-view-command-panel p { color: var(--ui-muted); font-size: 12px; line-height: 1.8; margin-top: var(--ui-space); }
+.bot-view-command-list { display: grid; gap: var(--ui-space); margin-top: calc(var(--ui-space) * 2); }
+.bot-view-page .bot-view-command-list button { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: var(--ui-space); border: 1px solid var(--ui-border-soft); border-radius: var(--ui-radius); background: var(--ui-bg); box-shadow: none; padding: 12px 16px; color: var(--ui-text); text-align: left; font-size: 13px; line-height: 1.7; }
+.bot-view-command-list button span { min-width: 0; overflow-wrap: anywhere; white-space: normal; }
+.bot-view-command-list button small { flex-shrink: 0; color: var(--ui-primary); }
+.bot-view-page .bot-view-command-list button:hover { background: var(--ui-primary-soft); }
+.bot-view-page .bot-view-command-panel__tip { margin-top: calc(var(--ui-space) * 2); font-size: 11px; }
+.bot-view-guide-card ol { list-style: none; padding: 0; margin: calc(var(--ui-space) * 3) 0 0; display: grid; gap: calc(var(--ui-space) * 3); }
+.bot-view-guide-card li { display: flex; align-items: flex-start; gap: calc(var(--ui-space) * 1.5); }
+.bot-view-guide-card li > span { display: grid; place-items: center; flex-shrink: 0; width: 32px; height: 32px; border-radius: var(--ui-radius); color: var(--ui-primary); background: var(--ui-primary-soft); font-size: 13px; font-weight: 700; }
+.bot-view-guide-card li strong { font-size: 13px; }
+.bot-view-guide-card li p { margin-top: 4px; color: var(--ui-muted); font-size: 12px; line-height: 1.8; overflow-wrap: anywhere; }
+.bot-view-disconnect-modal-backdrop { position: fixed; inset: 0; z-index: 100; background: rgb(0 0 0 / 40%); display: grid; place-items: center; padding: calc(var(--ui-space) * 2); }
+.bot-view-disconnect-modal { width: min(100%, 460px); max-height: calc(100dvh - 32px); overflow-y: auto; padding: calc(var(--ui-space) * 3); border-radius: var(--ui-card-radius); background: var(--ui-surface); box-shadow: var(--ui-shadow); }
+.bot-view-disconnect-modal h2 { font-size: 20px; line-height: 1.5; }
+.bot-view-disconnect-modal p:not(.ui-eyebrow) { font-size: 13px; line-height: 1.8; color: var(--ui-muted); margin-top: var(--ui-space); }
+.bot-view-disconnect-modal__actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--ui-space); margin-top: calc(var(--ui-space) * 3); }
+.bot-view-page .ui-button { white-space: normal; overflow-wrap: anywhere; }
+@media (max-width: 1023px) {
+  .bot-view-connection-layout { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 639px) {
+  .figma-shell .app-layout__content > .page.bot-view-page { padding: calc(var(--ui-space) * 3) calc(var(--ui-space) * 2); }
+  .bot-view-page .bot-view-command-card, .bot-view-page .bot-view-guide-card { padding: calc(var(--ui-space) * 2); }
+  .bot-view-disconnect-modal__actions > button { flex: 1; }
+}

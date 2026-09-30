@@ -53,7 +53,7 @@ class StatisticsMySqlIntegrationTest {
     @Test
     void aggregatesCurrentOwnershipAndUsageResultsInTheTemporaryMysqlDatabase() {
         assertThat(jdbcTemplate.queryForObject("select database()", String.class)).startsWith(DATABASE_PREFIX);
-        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("21");
+        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("30");
 
         Long userId = insertAndGetId(
             "insert into users (email, password, nickname, login_type, role, status) values (?, ?, ?, ?, ?, ?)",

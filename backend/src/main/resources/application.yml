@@ -55,17 +55,20 @@ app:
     secret: ${JWT_SECRET:}
     expiration-millis: ${JWT_EXPIRATION_MILLIS:3600000}
   kakao:
+    account-link-valid-minutes: ${KAKAO_ACCOUNT_LINK_VALID_MINUTES:10}
     image-search-base-url: ${KAKAO_IMAGE_SEARCH_BASE_URL:https://dapi.kakao.com}
     image-search-trusted-domains: ${KAKAO_IMAGE_SEARCH_TRUSTED_DOMAINS:oliveyoung.co.kr,amoremall.com}
     image-search-blocked-domains: ${KAKAO_IMAGE_SEARCH_BLOCKED_DOMAINS:blog.naver.com,cafe.naver.com,post.naver.com,tistory.com,cafe.daum.net,news.daum.net,n.news.naver.com,wkorea.com,vogue.co.kr,elle.co.kr,cosmopolitan.co.kr,marieclairekorea.com,allurekorea.com,gqkorea.co.kr}
     image-search-blocked-sources: ${KAKAO_IMAGE_SEARCH_BLOCKED_SOURCES:네이버블로그,네이버카페,네이버포스트,티스토리,다음카페,디시인사이드,더쿠,인스티즈,뽐뿌,클리앙,wkorea,vogue,elle,cosmopolitan,marieclaire,allure,gq,뉴스,연예,패션화보,매거진}
     rest-api-key: ${KAKAO_REST_API_KEY:}
+    admin-key: ${KAKAO_ADMIN_KEY:}
     client-secret: ${KAKAO_CLIENT_SECRET:}
     redirect-uri: ${KAKAO_REDIRECT_URI:http://localhost:5173/auth/kakao/callback}
     auth-base-url: ${KAKAO_AUTH_BASE_URL:https://kauth.kakao.com}
     api-base-url: ${KAKAO_API_BASE_URL:https://kapi.kakao.com}
     chatbot:
       channel-url: ${KAKAO_CHATBOT_CHANNEL_URL:https://pf.kakao.com}
+      skill-secret: ${KAKAO_CHATBOT_SKILL_SECRET:}
   web:
     app-url: ${WEB_APP_URL:http://localhost:5173}
   email-verification:
@@ -81,3 +84,49 @@ app:
       api-key: ${RESEND_API_KEY:}
       from-name: ${RESEND_FROM_NAME:BeautyShelf}
       from-email: ${RESEND_FROM_EMAIL:}
+  ocr:
+    user-minute-limit: ${OCR_USER_MINUTE_LIMIT:3}
+    user-daily-limit: ${OCR_USER_DAILY_LIMIT:40}
+    global-daily-limit: ${OCR_GLOBAL_DAILY_LIMIT:200}
+    global-monthly-limit: ${OCR_GLOBAL_MONTHLY_LIMIT:1500}
+  auth-rate-limit:
+    login-identifier:
+      max: ${AUTH_LOGIN_IDENTIFIER_LIMIT:10}
+      window: ${AUTH_LOGIN_IDENTIFIER_WINDOW:15m}
+    login-source:
+      max: ${AUTH_LOGIN_SOURCE_LIMIT:300}
+      window: ${AUTH_LOGIN_SOURCE_WINDOW:15m}
+    email-identifier-hour:
+      max: ${AUTH_EMAIL_IDENTIFIER_HOURLY_LIMIT:6}
+      window: ${AUTH_EMAIL_IDENTIFIER_HOURLY_WINDOW:1h}
+    email-identifier-day:
+      max: ${AUTH_EMAIL_IDENTIFIER_DAILY_LIMIT:20}
+      window: ${AUTH_EMAIL_IDENTIFIER_DAILY_WINDOW:24h}
+    email-purpose-hour:
+      max: ${AUTH_EMAIL_PURPOSE_HOURLY_LIMIT:4}
+      window: ${AUTH_EMAIL_PURPOSE_HOURLY_WINDOW:1h}
+    email-source-hour:
+      max: ${AUTH_EMAIL_SOURCE_HOURLY_LIMIT:120}
+      window: ${AUTH_EMAIL_SOURCE_HOURLY_WINDOW:1h}
+    verification-identifier:
+      max: ${AUTH_VERIFICATION_IDENTIFIER_LIMIT:30}
+      window: ${AUTH_VERIFICATION_IDENTIFIER_WINDOW:15m}
+    verification-source:
+      max: ${AUTH_VERIFICATION_SOURCE_LIMIT:300}
+      window: ${AUTH_VERIFICATION_SOURCE_WINDOW:15m}
+    find-id-identifier:
+      max: ${AUTH_FIND_ID_IDENTIFIER_LIMIT:10}
+      window: ${AUTH_FIND_ID_IDENTIFIER_WINDOW:15m}
+    find-id-source:
+      max: ${AUTH_FIND_ID_SOURCE_LIMIT:60}
+      window: ${AUTH_FIND_ID_SOURCE_WINDOW:15m}
+    signup-source:
+      max: ${AUTH_SIGNUP_SOURCE_LIMIT:60}
+      window: ${AUTH_SIGNUP_SOURCE_WINDOW:1h}
+    recovery-source:
+      max: ${AUTH_RECOVERY_SOURCE_LIMIT:120}
+      window: ${AUTH_RECOVERY_SOURCE_WINDOW:15m}
+    kakao-source:
+      max: ${AUTH_KAKAO_SOURCE_LIMIT:300}
+      window: ${AUTH_KAKAO_SOURCE_WINDOW:15m}
+    max-keys: ${AUTH_RATE_LIMIT_MAX_KEYS:100000}

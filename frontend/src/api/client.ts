@@ -28,6 +28,16 @@ export class ApiRequestError extends Error {
   }
 }
 
+export const SERVER_UNAVAILABLE_MESSAGE = '서버에 연결할 수 없습니다. 잠시 후 다시 시도해주세요.';
+
+export function isConnectionError(error: unknown): error is ApiRequestError {
+  return error instanceof ApiRequestError && error.code === 'SERVER_UNAVAILABLE';
+}
+
+export function getApiErrorMessage(error: unknown, fallback: string) {
+  return isConnectionError(error) ? SERVER_UNAVAILABLE_MESSAGE : error instanceof Error ? error.message : fallback;
+}
+
 export async function getApi<T>(path: string): Promise<T> {
   return requestApi<T>(path, { method: 'GET' });
 }
@@ -41,6 +51,10 @@ export async function postApi<T, B>(path: string, body: B, requestOptions: Reque
     },
     requestOptions,
   );
+}
+
+export async function postMultipartApi<T>(path: string, body: FormData): Promise<T> {
+  return requestApi<T>(path, { method: 'POST', body });
 }
 
 export async function postPublicApi<T, B>(path: string, body: B): Promise<T> {
@@ -80,28 +94,51 @@ export function clearAccessToken() {
 type RequestOptions = {
   skipAuth?: boolean;
   skipUnauthorizedRedirect?: boolean;
+  signal?: AbortSignal;
 };
 
 async function requestApi<T>(path: string, options: RequestInit, requestOptions: RequestOptions = {}): Promise<T> {
   const headers = new Headers(options.headers);
-  headers.set('Content-Type', 'application/json');
+  if (!(options.body instanceof FormData)) {
+    headers.set('Content-Type', 'application/json');
+  }
 
   const accessToken = getAccessToken();
   if (accessToken && !requestOptions.skipAuth) {
     headers.set('Authorization', `Bearer ${accessToken}`);
   }
 
-  const response = await fetch(`${API_BASE_URL}${path}`, {
-    ...options,
-    headers,
-  });
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, {
+      ...options,
+      headers,
+      signal: requestOptions.signal,
+    });
+  } catch {
+    throw new ApiRequestError('SERVER_UNAVAILABLE', SERVER_UNAVAILABLE_MESSAGE, 0);
+  }
   const responseText = await response.text();
-  const body = responseText ? (JSON.parse(responseText) as ApiResponse<T>) : null;
+  let body: ApiResponse<T> | null = null;
+  let bodyParseFailed = false;
+  try {
+    body = responseText ? (JSON.parse(responseText) as ApiResponse<T>) : null;
+  } catch {
+    // Proxy/gateway responses are often HTML rather than ApiResponse JSON.
+    bodyParseFailed = true;
+  }
+  if ((response.status >= 502 && response.status <= 504) || (response.status === 500 && bodyParseFailed)) {
+    throw new ApiRequestError('SERVER_UNAVAILABLE', SERVER_UNAVAILABLE_MESSAGE, response.status);
+  }
 
   if (!response.ok || (body !== null && !body.success)) {
     const accountStatusBlocked = response.status === 403
       && (body?.error?.code === 'ACCOUNT_SUSPENDED' || body?.error?.code === 'ACCOUNT_WITHDRAWN');
-    if ((response.status === 401 || accountStatusBlocked)
+    const authenticationError = response.status === 401
+      || accountStatusBlocked
+      || body?.error?.code === 'INVALID_TOKEN'
+      || body?.error?.code === 'TOKEN_EXPIRED';
+    if (authenticationError
       && !requestOptions.skipUnauthorizedRedirect
       && !window.location.pathname.startsWith('/login')) {
       clearAccessToken();

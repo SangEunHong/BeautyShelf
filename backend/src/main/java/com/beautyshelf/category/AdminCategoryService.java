@@ -2,7 +2,9 @@ package com.beautyshelf.category;
 
 import com.beautyshelf.common.api.IdCountProjection;
 import com.beautyshelf.common.error.AdminApiException;
+import com.beautyshelf.audit.AdminAuditLogService;
 import com.beautyshelf.product.ProductRepository;
+import com.beautyshelf.user.UserRepository;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -10,29 +12,48 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
+import java.util.Comparator;
+import java.util.stream.Collectors;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 @Service
 public class AdminCategoryService {
 
-    private static final String FALLBACK_CATEGORY_NAME = "기타";
+    private static final String FALLBACK_CATEGORY_NAME = Category.INTERNAL_FALLBACK_NAME;
 
     private final CategoryRepository categoryRepository;
     private final ProductRepository productRepository;
+    private final UserRepository userRepository;
+    private final AdminAuditLogService auditLogService;
+
+    @Autowired
+    public AdminCategoryService(CategoryRepository categoryRepository, ProductRepository productRepository,
+                                UserRepository userRepository, AdminAuditLogService auditLogService) {
+        this.categoryRepository = categoryRepository;
+        this.productRepository = productRepository;
+        this.userRepository = userRepository;
+        this.auditLogService = auditLogService;
+    }
 
     public AdminCategoryService(CategoryRepository categoryRepository, ProductRepository productRepository) {
         this.categoryRepository = categoryRepository;
         this.productRepository = productRepository;
+        this.userRepository = null;
+        this.auditLogService = null;
     }
 
     @Transactional(readOnly = true)
     public List<AdminCategoryResponse> getCategories() {
-        List<Category> categories = categoryRepository.findAllByOrderByDisplayOrderAscIdAsc();
+        List<Category> categories = categoryRepository.findAllByOrderByDisplayOrderAscIdAsc().stream()
+            .filter(category -> !FALLBACK_CATEGORY_NAME.equals(category.getName()))
+            .toList();
         Map<Long, Long> productCounts = productCounts(categories);
         Map<Long, List<Category>> childrenByParentId = new LinkedHashMap<>();
         for (Category category : categories) {
@@ -49,7 +70,19 @@ public class AdminCategoryService {
 
     @Transactional
     public AdminCategoryResponse createCategory(AdminCategoryCreateRequest request) {
+        return createCategory(null, request);
+    }
+
+    @Transactional
+    public AdminCategoryResponse createCategory(Long authenticatedAdminId, AdminCategoryCreateRequest request) {
         String name = normalizeName(request.name());
+        if (FALLBACK_CATEGORY_NAME.equals(name)) {
+            throw new AdminApiException(
+                HttpStatus.BAD_REQUEST,
+                "CATEGORY_INTERNAL_ONLY",
+                "미분류 카테고리는 시스템 내부 전용입니다."
+            );
+        }
         int displayOrder = validateDisplayOrder(request.displayOrder());
         Long parentId = request.parentId();
 
@@ -74,11 +107,17 @@ public class AdminCategoryService {
         validateDuplicateName(parentId, name, null);
 
         Category saved = categoryRepository.saveAndFlush(new Category(parentId, name, displayOrder));
+        record(authenticatedAdminId, "카테고리 추가", saved.getName(), "카테고리 생성");
         return AdminCategoryResponse.of(saved, 0L, List.of());
     }
 
     @Transactional
     public AdminCategoryResponse updateCategory(Long categoryId, AdminCategoryUpdateRequest request) {
+        return updateCategory(null, categoryId, request);
+    }
+
+    @Transactional
+    public AdminCategoryResponse updateCategory(Long authenticatedAdminId, Long categoryId, AdminCategoryUpdateRequest request) {
         if (request == null || (request.name() == null && request.displayOrder() == null && request.active() == null)) {
             throw new AdminApiException(
                 HttpStatus.BAD_REQUEST,
@@ -89,10 +128,20 @@ public class AdminCategoryService {
 
         Category category = categoryRepository.findByIdForUpdate(categoryId)
             .orElseThrow(this::categoryNotFound);
+        String previousName = category.getName();
+        boolean previousActive = category.isActive();
+        int previousOrder = category.getDisplayOrder();
         boolean protectedCategory = isProtectedCategory(category);
 
         if (request.name() != null) {
             String name = normalizeName(request.name());
+            if (FALLBACK_CATEGORY_NAME.equals(name) && !protectedCategory) {
+                throw new AdminApiException(
+                    HttpStatus.BAD_REQUEST,
+                    "CATEGORY_INTERNAL_ONLY",
+                    "미분류 카테고리는 시스템 내부 전용입니다."
+                );
+            }
             if (protectedCategory && !category.getName().equals(name)) {
                 throw categoryProtected();
             }
@@ -118,11 +167,23 @@ public class AdminCategoryService {
             }
         }
 
+        if (!previousName.equals(category.getName()) || previousActive != category.isActive()
+            || previousOrder != category.getDisplayOrder()) {
+            record(authenticatedAdminId, "카테고리 수정", category.getName(),
+                "변경: 이름 " + previousName + " → " + category.getName()
+                    + ", 노출 " + previousActive + " → " + category.isActive()
+                    + ", 순서 " + previousOrder + " → " + category.getDisplayOrder());
+        }
         return responseWithChildren(category);
     }
 
     @Transactional
     public List<AdminCategoryResponse> updateOrder(AdminCategoryOrderRequest request) {
+        return updateOrder(null, request);
+    }
+
+    @Transactional
+    public List<AdminCategoryResponse> updateOrder(Long authenticatedAdminId, AdminCategoryOrderRequest request) {
         if (request == null || request.items() == null || request.items().isEmpty()) {
             throw invalidCategoryOrder();
         }
@@ -153,19 +214,70 @@ public class AdminCategoryService {
 
         Map<Long, Category> categoryById = new HashMap<>();
         categories.forEach(category -> categoryById.put(category.getId(), category));
+        Map<Long, Integer> previousOrders = categories.stream()
+            .collect(Collectors.toMap(Category::getId, Category::getDisplayOrder));
+        Category movedCategory = findMovedCategory(categories, request.items());
+        int previousOrder = movedCategory == null
+            ? 0
+            : previousOrders.get(movedCategory.getId());
+        int newOrder = movedCategory == null
+            ? previousOrder
+            : request.items().stream()
+                .filter(item -> item.id().equals(movedCategory.getId()))
+                .map(AdminCategoryOrderItem::displayOrder)
+                .findFirst()
+                .orElse(previousOrder);
         for (AdminCategoryOrderItem item : request.items()) {
             categoryById.get(item.id()).updateDisplayOrder(item.displayOrder());
         }
 
-        return request.items().stream()
+        List<AdminCategoryResponse> response = request.items().stream()
             .map(item -> responseWithChildren(categoryById.get(item.id())))
             .toList();
+        if (movedCategory != null && previousOrder != newOrder) {
+            String level = movedCategory.getParentId() == null ? "대분류" : "소분류";
+            String parentDetail = movedCategory.getParentId() == null
+                ? ""
+                : categoryRepository.findById(movedCategory.getParentId())
+                    .map(parent -> " (대분류: " + parent.getName() + ")")
+                    .orElse("");
+            record(authenticatedAdminId, "카테고리 순서 변경", movedCategory.getName(),
+                level + " '" + movedCategory.getName() + "'의 순서를 "
+                    + previousOrder + " → " + newOrder + "로 변경했습니다." + parentDetail);
+        }
+        return response;
+    }
+
+    private Category findMovedCategory(List<Category> categories, List<AdminCategoryOrderItem> requestedItems) {
+        Map<Long, Integer> requestedOrders = requestedItems.stream()
+            .collect(Collectors.toMap(AdminCategoryOrderItem::id, AdminCategoryOrderItem::displayOrder));
+        List<Category> changed = categories.stream()
+            .filter(category -> !Objects.equals(category.getDisplayOrder(), requestedOrders.get(category.getId())))
+            .toList();
+        if (changed.isEmpty()) {
+            return null;
+        }
+        // A single move shifts siblings in the opposite direction. For an upward
+        // move, the moved item takes the smallest new order among shifted items;
+        // for a downward move it takes the largest one.
+        Optional<Category> movedUp = changed.stream()
+            .filter(category -> requestedOrders.get(category.getId()) < category.getDisplayOrder())
+            .min(Comparator.comparingInt(category -> requestedOrders.get(category.getId())));
+        return movedUp.orElseGet(() -> changed.stream()
+                .max(Comparator.comparingInt(category -> requestedOrders.get(category.getId())))
+                .orElse(changed.get(0)));
     }
 
     @Transactional
     public void deleteCategory(Long categoryId) {
+        deleteCategory(null, categoryId);
+    }
+
+    @Transactional
+    public void deleteCategory(Long authenticatedAdminId, Long categoryId) {
         Category category = categoryRepository.findByIdForUpdate(categoryId)
             .orElseThrow(this::categoryNotFound);
+        String categoryName = category.getName();
         if (isProtectedCategory(category)) {
             throw categoryProtected();
         }
@@ -183,9 +295,19 @@ public class AdminCategoryService {
         try {
             categoryRepository.delete(category);
             categoryRepository.flush();
+            record(authenticatedAdminId, "카테고리 삭제", categoryName, "카테고리 삭제");
         } catch (DataIntegrityViolationException exception) {
             throw categoryInUse();
         }
+    }
+
+    private void record(Long authenticatedAdminId, String action, String target, String detail) {
+        if (authenticatedAdminId == null || userRepository == null || auditLogService == null) {
+            return;
+        }
+        userRepository.findById(authenticatedAdminId).ifPresent(admin -> auditLogService.record(
+            admin.getNickname(), admin.getEmail(), "CATEGORY", action, target, detail
+        ));
     }
 
     private AdminCategoryResponse responseWithChildren(Category category) {

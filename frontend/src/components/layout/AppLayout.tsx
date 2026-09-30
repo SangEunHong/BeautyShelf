@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import { AppFooter } from './AppFooter';
-import { GlobalStatusBar } from './GlobalStatusBar';
 import { Sidebar } from './Sidebar';
 import { Topbar } from './Topbar';
 import { NotificationProvider } from '../../notifications/NotificationContext';
+import { ToastProvider } from '../../feedback/ToastContext';
 
 export function AppLayout() {
   const location = useLocation();
@@ -46,9 +46,9 @@ export function AppLayout() {
   }, [sidebarOpen]);
 
   return (
+    <ToastProvider>
     <NotificationProvider>
-      <div className="app-shell-page">
-        <GlobalStatusBar />
+      <div className="app-shell-page figma-shell">
         <div className="app-layout">
           <button
             aria-label="메뉴 닫기"
@@ -67,5 +67,6 @@ export function AppLayout() {
         <AppFooter />
       </div>
     </NotificationProvider>
+    </ToastProvider>
   );
 }

@@ -1,10 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { FormEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import type { NotificationItem, NotificationType } from '../../api/notificationApi';
 import { useNotifications } from '../../notifications/NotificationContext';
 import { resolveDeadlineBasis } from '../../utils/deadline';
-import { formatProductDisplayName } from '../../utils/productDisplayName';
+import { AppIcon } from '../ui/AppIcon';
 
 const notificationTypeLabels: Record<NotificationType, string> = {
   D_90: 'D-90',
@@ -29,23 +28,42 @@ function getNotificationTitle(notification: NotificationItem) {
   return `${basisLabel}까지 ${days}일 남았습니다.`;
 }
 
-function formatCreatedAt(createdAt: string) {
-  return new Date(createdAt).toLocaleString('ko-KR', {
-    month: 'numeric',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+function getNotificationTone(notification: NotificationItem) {
+  if (notification.notificationType === 'EXPIRED' || notification.notificationType === 'OPEN_AFTER_EXPIRY_DECISION') {
+    return 'danger';
+  }
+  if (notification.notificationType === 'D_DAY' || notification.notificationType === 'D_7' || notification.notificationType === 'D_30') {
+    return 'warning';
+  }
+  return 'neutral';
+}
+
+function getPopoverMessage(notification: NotificationItem) {
+  const message = notification.title?.trim() || notification.message?.trim() || getNotificationTitle(notification);
+  const brand = notification.brand?.trim();
+  const productName = notification.productName?.trim();
+  const productLabel = [brand, productName]
+    .filter((value, index, values): value is string => Boolean(value) && values.indexOf(value) === index)
+    .join(' ');
+  if (!productLabel || message.includes(productLabel)) return message;
+  return `${productLabel} ${message}`;
 }
 
 export function Topbar({ isSidebarOpen, onMenuClick }: TopbarProps) {
   const navigate = useNavigate();
   const location = useLocation();
   const panelRef = useRef<HTMLDivElement>(null);
+  const topbarRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const topbar = topbarRef.current;
+    if (!topbar) return;
+    const observer = new ResizeObserver(() => {
+      topbar.style.setProperty('--topbar-height', `${topbar.getBoundingClientRect().height}px`);
+    });
+    observer.observe(topbar);
+    return () => observer.disconnect();
+  }, []);
   const [isOpen, setIsOpen] = useState(false);
-  const [searchQuery, setSearchQuery] = useState(() => (
-    new URLSearchParams(location.search).get('query') ?? ''
-  ));
   const {
     notifications,
     unreadCount,
@@ -56,17 +74,11 @@ export function Topbar({ isSidebarOpen, onMenuClick }: TopbarProps) {
   const recentUnreadNotifications = useMemo(() => [...notifications]
     .filter((notification) => !notification.read)
     .sort((left, right) => right.createdAt.localeCompare(left.createdAt))
-    .slice(0, 5), [notifications]);
+    .slice(0, 3), [notifications]);
 
   useEffect(() => {
     setIsOpen(false);
   }, [location.pathname]);
-
-  useEffect(() => {
-    setSearchQuery(location.pathname === '/products'
-      ? new URLSearchParams(location.search).get('query') ?? ''
-      : '');
-  }, [location.pathname, location.search]);
 
   useEffect(() => {
     if (!isOpen) return undefined;
@@ -104,25 +116,12 @@ export function Topbar({ isSidebarOpen, onMenuClick }: TopbarProps) {
     await readAllNotifications();
   }
 
-  function handleViewAll() {
-    setIsOpen(false);
-    navigate('/notifications');
-  }
-
-  function handleSearchSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const normalizedQuery = searchQuery.trim();
-    if (!normalizedQuery) {
-      navigate('/products');
-      return;
-    }
-
-    const params = new URLSearchParams({ query: normalizedQuery });
-    navigate(`/products?${params.toString()}`);
-  }
-
+  const pageTitle = location.pathname === '/products/new' ? '제품 등록'
+    : location.pathname.startsWith('/products/') ? '제품 상세'
+    : ({ '/dashboard': '대시보드', '/products': '내 화장품', '/notifications': '알림',
+      '/statistics': '통계', '/statistics/usage-results': '제품별 사용 결과', '/chatbot': '챗봇 연결', '/categories': '카테고리', '/mypage': '마이페이지' } as Record<string, string>)[location.pathname] ?? 'BeautyShelf';
   return (
-    <header className="app-topbar">
+    <header className="app-topbar" ref={topbarRef}>
       <div className="app-topbar__mobile-leading">
         <button
           aria-controls="app-sidebar-drawer"
@@ -132,25 +131,12 @@ export function Topbar({ isSidebarOpen, onMenuClick }: TopbarProps) {
           type="button"
           onClick={onMenuClick}
         >
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M4 7h16" />
-            <path d="M4 12h16" />
-            <path d="M4 17h16" />
-          </svg>
+          <AppIcon name="menu" />
         </button>
         <Link className="app-topbar__mobile-brand" to="/dashboard">BeautyShelf</Link>
       </div>
 
-      <form className="app-topbar__search" role="search" onSubmit={handleSearchSubmit}>
-        <span aria-hidden="true">⌕</span>
-        <input
-          aria-label="브랜드, 제품명, 카테고리 검색"
-          placeholder="브랜드, 제품명, 카테고리 검색..."
-          type="search"
-          value={searchQuery}
-          onChange={(event) => setSearchQuery(event.target.value)}
-        />
-      </form>
+      <p className="app-topbar__title">{pageTitle}</p>
 
       <div className="app-topbar__actions">
         <div className="app-topbar__notification" ref={panelRef}>
@@ -162,20 +148,17 @@ export function Topbar({ isSidebarOpen, onMenuClick }: TopbarProps) {
             type="button"
             onClick={() => setIsOpen((current) => !current)}
           >
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M7.5 10.5a4.5 4.5 0 0 1 9 0c0 4 1.5 5 2.5 6H5c1-1 2.5-2 2.5-6Z" />
-              <path d="M10 19a2 2 0 0 0 4 0" />
-            </svg>
+            <AppIcon className="app-topbar__notification-icon" name="bellRing" />
             {unreadCount > 0 && (
-              <span className="app-topbar__notification-count">{unreadCount > 99 ? '99+' : unreadCount}</span>
+              <span className="app-topbar__notification-count" aria-hidden="true" />
             )}
           </button>
 
           {isOpen && (
             <section className="notification-popover" aria-label="새 알림">
               <div className="notification-popover__header">
-                <h2>새 알림</h2>
-                {unreadCount > 0 && <span>{unreadCount}개</span>}
+                <h2>알림</h2>
+                <span>읽지 않음 {unreadCount}</span>
               </div>
 
               {recentUnreadNotifications.length === 0 ? (
@@ -183,35 +166,24 @@ export function Topbar({ isSidebarOpen, onMenuClick }: TopbarProps) {
               ) : (
                 <div className="notification-popover__list">
                   {recentUnreadNotifications.map((notification) => {
-                    const basisLabel = resolveDeadlineBasis(notification)?.label ?? '유통기한';
-                    const displayName = formatProductDisplayName(notification) || notification.productName;
                     return (
                       <button
-                        className="notification-popover__item"
+                        className={`notification-popover__item notification-popover__item--${getNotificationTone(notification)}`}
                         key={notification.id}
                         type="button"
                         onClick={() => void handleNotificationClick(notification)}
                       >
-                        <span className="notification-popover__stage">{notificationTypeLabels[notification.notificationType]}</span>
-                        <span className="notification-popover__copy">
-                          <strong>{displayName}</strong>
-                          <span>{getNotificationTitle(notification)}</span>
-                          <small>{basisLabel} · {formatCreatedAt(notification.createdAt)}</small>
-                        </span>
+                        <span className="notification-popover__dot" aria-hidden="true" />
+                        <span className="notification-popover__message">{getPopoverMessage(notification)}</span>
                       </button>
                     );
                   })}
                 </div>
               )}
 
-              <div className={`notification-popover__footer ${unreadCount === 0 ? 'notification-popover__footer--single' : ''}`}>
-                {unreadCount > 0 && (
-                  <button type="button" onClick={() => void handleReadAll()}>
-                    모두 읽음
-                  </button>
-                )}
-                <button type="button" onClick={handleViewAll}>
-                  모든 알림 보기
+              <div className="notification-popover__footer">
+                <button disabled={unreadCount === 0} type="button" onClick={() => void handleReadAll()}>
+                  모두 읽음 처리
                 </button>
               </div>
             </section>
@@ -219,7 +191,7 @@ export function Topbar({ isSidebarOpen, onMenuClick }: TopbarProps) {
         </div>
 
         <Link className="app-topbar__add-button" to="/products/new">
-          <span aria-hidden="true">+</span>
+          <AppIcon name="plus" />
           <span className="app-topbar__add-label">제품 추가</span>
         </Link>
       </div>

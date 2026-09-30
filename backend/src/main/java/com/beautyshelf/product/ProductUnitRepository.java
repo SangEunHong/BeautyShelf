@@ -9,6 +9,7 @@ import com.beautyshelf.user.UserStatus;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.time.LocalDate;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -62,6 +63,15 @@ public interface ProductUnitRepository extends JpaRepository<ProductUnit, Long> 
     @Query("select count(unit) from ProductUnit unit where unit.product.user.id = :userId")
     long countByUserId(@Param("userId") Long userId);
 
+    @Query("select count(unit) from ProductUnit unit where unit.product.user.id = :userId and unit.usageStatus in :statuses")
+    long countCurrentOwnedByUserId(@Param("userId") Long userId, @Param("statuses") Collection<UsageStatus> statuses);
+
+    @Query("select count(unit) from ProductUnit unit where unit.product.user.id = :userId and unit.usageStatus in :statuses and unit.expirationDate > :today and unit.expirationDate <= :soonDate")
+    long countCurrentOwnedExpiringSoon(@Param("userId") Long userId, @Param("statuses") Collection<UsageStatus> statuses, @Param("today") LocalDate today, @Param("soonDate") LocalDate soonDate);
+
+    @Query("select count(unit) from ProductUnit unit where unit.product.user.id = :userId and unit.usageStatus in :statuses and unit.expirationDate < :today")
+    long countCurrentOwnedExpired(@Param("userId") Long userId, @Param("statuses") Collection<UsageStatus> statuses, @Param("today") LocalDate today);
+
     @Query("""
         select unit.product.user.id as id, count(unit) as count
         from ProductUnit unit
@@ -110,6 +120,7 @@ public interface ProductUnitRepository extends JpaRepository<ProductUnit, Long> 
         from ProductUnit unit
         where unit.product.user.id = :userId
         and unit.usageStatus in :usageStatuses
+        and unit.product.category.name <> '미분류'
         group by unit.product.brand
         order by count(unit) desc
         """)
@@ -128,6 +139,7 @@ public interface ProductUnitRepository extends JpaRepository<ProductUnit, Long> 
         from ProductUnit unit
         where unit.product.user.id = :userId
         and unit.usageStatus in :usageStatuses
+        and unit.product.category.name <> '미분류'
         group by unit.product.category.id, unit.product.category.name
         order by count(unit) desc
         """)

@@ -12,7 +12,9 @@ public record AdminDashboardResponse(
     UserStatistics userStatistics,
     ProductUnitStatistics productUnitStatistics,
     CategoryStatistics categoryStatistics,
-    List<RecentUser> recentUsers
+    List<RecentUser> recentUsers,
+    long totalProducts,
+    List<MonthlySignup> monthlySignups
 ) {
 
     public record UserStatistics(
@@ -58,4 +60,6 @@ public record AdminDashboardResponse(
             );
         }
     }
+
+    public record MonthlySignup(String month, long count) { }
 }

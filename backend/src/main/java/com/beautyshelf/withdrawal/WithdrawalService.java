@@ -6,6 +6,7 @@ import com.beautyshelf.chatbot.ChatbotConnectionCodeRepository;
 import com.beautyshelf.chatbot.ChatbotConversationLogRepository;
 import com.beautyshelf.chatbot.KakaoChatbotUserRepository;
 import com.beautyshelf.notification.NotificationRepository;
+import com.beautyshelf.notification.NotificationDeliveryLogRepository;
 import com.beautyshelf.product.ProductRepository;
 import com.beautyshelf.product.ProductStatusLogRepository;
 import com.beautyshelf.security.AccountStatusPolicy;
@@ -20,8 +21,10 @@ import com.beautyshelf.user.UserRole;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 import jakarta.persistence.EntityManager;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -34,6 +37,7 @@ public class WithdrawalService {
     private final UserRepository userRepository;
     private final SocialAccountRepository socialAccountRepository;
     private final NotificationRepository notificationRepository;
+    private final NotificationDeliveryLogRepository notificationDeliveryLogRepository;
     private final ProductStatusLogRepository productStatusLogRepository;
     private final ProductRepository productRepository;
     private final ChatbotConversationLogRepository chatbotConversationLogRepository;
@@ -46,6 +50,43 @@ public class WithdrawalService {
     private final PasswordEncoder passwordEncoder;
     private final Clock clock;
     private final EntityManager entityManager;
+
+    @Autowired
+    public WithdrawalService(
+        UserRepository userRepository,
+        SocialAccountRepository socialAccountRepository,
+        NotificationRepository notificationRepository,
+        NotificationDeliveryLogRepository notificationDeliveryLogRepository,
+        ProductStatusLogRepository productStatusLogRepository,
+        ProductRepository productRepository,
+        ChatbotConversationLogRepository chatbotConversationLogRepository,
+        ChatbotConnectionCodeRepository chatbotConnectionCodeRepository,
+        KakaoChatbotUserRepository kakaoChatbotUserRepository,
+        PasswordResetTokenRepository passwordResetTokenRepository,
+        EmailVerificationCodeRepository emailVerificationCodeRepository,
+        UserNotificationSettingRepository notificationSettingRepository,
+        AccountRejoinCooldownService cooldownService,
+        PasswordEncoder passwordEncoder,
+        Clock clock,
+        EntityManager entityManager
+    ) {
+        this.userRepository = userRepository;
+        this.socialAccountRepository = socialAccountRepository;
+        this.notificationRepository = notificationRepository;
+        this.notificationDeliveryLogRepository = notificationDeliveryLogRepository;
+        this.productStatusLogRepository = productStatusLogRepository;
+        this.productRepository = productRepository;
+        this.chatbotConversationLogRepository = chatbotConversationLogRepository;
+        this.chatbotConnectionCodeRepository = chatbotConnectionCodeRepository;
+        this.kakaoChatbotUserRepository = kakaoChatbotUserRepository;
+        this.passwordResetTokenRepository = passwordResetTokenRepository;
+        this.emailVerificationCodeRepository = emailVerificationCodeRepository;
+        this.notificationSettingRepository = notificationSettingRepository;
+        this.cooldownService = cooldownService;
+        this.passwordEncoder = passwordEncoder;
+        this.clock = clock;
+        this.entityManager = entityManager;
+    }
 
     public WithdrawalService(
         UserRepository userRepository,
@@ -64,34 +105,30 @@ public class WithdrawalService {
         Clock clock,
         EntityManager entityManager
     ) {
-        this.userRepository = userRepository;
-        this.socialAccountRepository = socialAccountRepository;
-        this.notificationRepository = notificationRepository;
-        this.productStatusLogRepository = productStatusLogRepository;
-        this.productRepository = productRepository;
-        this.chatbotConversationLogRepository = chatbotConversationLogRepository;
-        this.chatbotConnectionCodeRepository = chatbotConnectionCodeRepository;
-        this.kakaoChatbotUserRepository = kakaoChatbotUserRepository;
-        this.passwordResetTokenRepository = passwordResetTokenRepository;
-        this.emailVerificationCodeRepository = emailVerificationCodeRepository;
-        this.notificationSettingRepository = notificationSettingRepository;
-        this.cooldownService = cooldownService;
-        this.passwordEncoder = passwordEncoder;
-        this.clock = clock;
-        this.entityManager = entityManager;
+        this(userRepository, socialAccountRepository, notificationRepository, null, productStatusLogRepository,
+            productRepository, chatbotConversationLogRepository, chatbotConnectionCodeRepository,
+            kakaoChatbotUserRepository, passwordResetTokenRepository, emailVerificationCodeRepository,
+            notificationSettingRepository, cooldownService, passwordEncoder, clock, entityManager);
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<String> kakaoProviderIdForWithdrawal(Long userId, WithdrawalRequest request) {
+        User user = userRepository.findById(userId)
+            .orElseThrow(() -> new IllegalArgumentException("Authenticated user was not found."));
+        validateWithdrawal(user, request);
+        List<SocialAccount> socialAccounts = socialAccountRepository.findAllByUserId(userId);
+        verifyIdentity(user, socialAccounts, request.currentPassword());
+        return socialAccounts.stream()
+            .filter(account -> account.getProvider() == SocialProvider.KAKAO)
+            .map(SocialAccount::getProviderUserId)
+            .findFirst();
     }
 
     @Transactional
     public void withdraw(Long userId, WithdrawalRequest request) {
         User user = userRepository.findByIdForUpdate(userId)
             .orElseThrow(() -> new IllegalArgumentException("Authenticated user was not found."));
-        AccountStatusPolicy.requireActive(user);
-        if (user.getRole() == UserRole.ADMIN) {
-            throw new AdminWithdrawalNotAllowedException();
-        }
-        if (!CONFIRMATION.equals(request.confirmation())) {
-            throw new WithdrawalConfirmationMismatchException();
-        }
+        validateWithdrawal(user, request);
 
         List<SocialAccount> socialAccounts = socialAccountRepository.findAllByUserId(userId);
         verifyIdentity(user, socialAccounts, request.currentPassword());
@@ -108,6 +145,9 @@ public class WithdrawalService {
         chatbotConnectionCodeRepository.deleteByUserId(userId);
         kakaoChatbotUserRepository.deleteByUserId(userId);
         notificationRepository.deleteByUserId(userId);
+        if (notificationDeliveryLogRepository != null) {
+            notificationDeliveryLogRepository.deleteByUserId(userId);
+        }
         productStatusLogRepository.deleteByUserId(userId);
         entityManager.flush();
         productRepository.deleteAllByUserId(userId);
@@ -117,6 +157,16 @@ public class WithdrawalService {
         socialAccountRepository.deleteByUserId(userId);
         entityManager.flush();
         userRepository.delete(user);
+    }
+
+    private void validateWithdrawal(User user, WithdrawalRequest request) {
+        AccountStatusPolicy.requireActive(user);
+        if (user.getRole() == UserRole.ADMIN) {
+            throw new AdminWithdrawalNotAllowedException();
+        }
+        if (!CONFIRMATION.equals(request.confirmation())) {
+            throw new WithdrawalConfirmationMismatchException();
+        }
     }
 
     private void verifyIdentity(User user, List<SocialAccount> socialAccounts, String currentPassword) {

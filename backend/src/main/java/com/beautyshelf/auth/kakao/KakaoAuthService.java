@@ -1,6 +1,10 @@
 package com.beautyshelf.auth.kakao;
 
 import com.beautyshelf.auth.LoginResponse;
+import com.beautyshelf.auth.email.EmailVerificationResponse;
+import com.beautyshelf.auth.email.EmailVerificationService;
+import com.beautyshelf.auth.recovery.EmailMaskingUtil;
+import com.beautyshelf.auth.recovery.TokenHashUtil;
 import com.beautyshelf.security.JwtTokenProvider;
 import com.beautyshelf.security.AccountStatusPolicy;
 import com.beautyshelf.social.SocialAccount;
@@ -13,7 +17,13 @@ import com.beautyshelf.user.UserResponse;
 import com.beautyshelf.withdrawal.AccountRejoinCooldownService;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.security.SecureRandom;
+import java.time.Clock;
+import java.time.LocalDateTime;
+import java.util.Base64;
+import java.util.HexFormat;
 import java.util.UUID;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -33,6 +43,11 @@ public class KakaoAuthService {
     private final String redirectUri;
     private final String authBaseUrl;
     private final AccountRejoinCooldownService cooldownService;
+    private final KakaoAccountLinkAttemptRepository linkAttemptRepository;
+    private final EmailVerificationService emailVerificationService;
+    private final Clock clock;
+    private final long linkAttemptValidMinutes;
+    private final SecureRandom secureRandom = new SecureRandom();
 
     public KakaoAuthService(
         KakaoOAuthClient kakaoOAuthClient,
@@ -43,7 +58,11 @@ public class KakaoAuthService {
         @Value("${app.kakao.rest-api-key}") String restApiKey,
         @Value("${app.kakao.redirect-uri}") String redirectUri,
         @Value("${app.kakao.auth-base-url}") String authBaseUrl,
-        AccountRejoinCooldownService cooldownService
+        AccountRejoinCooldownService cooldownService,
+        KakaoAccountLinkAttemptRepository linkAttemptRepository,
+        EmailVerificationService emailVerificationService,
+        Clock clock,
+        @Value("${app.kakao.account-link-valid-minutes:10}") long linkAttemptValidMinutes
     ) {
         this.kakaoOAuthClient = kakaoOAuthClient;
         this.socialAccountRepository = socialAccountRepository;
@@ -54,6 +73,10 @@ public class KakaoAuthService {
         this.redirectUri = redirectUri;
         this.authBaseUrl = authBaseUrl;
         this.cooldownService = cooldownService;
+        this.linkAttemptRepository = linkAttemptRepository;
+        this.emailVerificationService = emailVerificationService;
+        this.clock = clock;
+        this.linkAttemptValidMinutes = linkAttemptValidMinutes;
     }
 
     public KakaoLoginUrlResponse getLoginUrl() {
@@ -62,22 +85,87 @@ public class KakaoAuthService {
         }
 
         String encodedRedirectUri = URLEncoder.encode(redirectUri, StandardCharsets.UTF_8);
+        byte[] stateBytes = new byte[32];
+        secureRandom.nextBytes(stateBytes);
+        String state = HexFormat.of().formatHex(stateBytes);
         String authorizationUrl = authBaseUrl
             + "/oauth/authorize?response_type=code"
             + "&client_id=" + restApiKey
-            + "&redirect_uri=" + encodedRedirectUri;
+            + "&redirect_uri=" + encodedRedirectUri
+            + "&state=" + URLEncoder.encode(state, StandardCharsets.UTF_8);
 
-        return new KakaoLoginUrlResponse(authorizationUrl);
+        return new KakaoLoginUrlResponse(authorizationUrl, state);
     }
 
     @Transactional
-    public LoginResponse loginWithCode(String code) {
+    public KakaoCallbackResponse loginWithCode(String code) {
         KakaoUserInfo kakaoUserInfo = getKakaoUserInfo(code);
         SocialAccount socialAccount = socialAccountRepository
             .findByProviderAndProviderUserId(SocialProvider.KAKAO, kakaoUserInfo.providerUserId())
-            .orElseGet(() -> createSocialAccount(kakaoUserInfo));
+            .orElse(null);
+        if (socialAccount != null) {
+            return KakaoCallbackResponse.authenticated(createLoginResponse(socialAccount.getUser()));
+        }
 
-        return createLoginResponse(socialAccount.getUser());
+        String trustedEmail = trustedEmail(kakaoUserInfo);
+        if (trustedEmail != null) {
+            User existingUser = userRepository.findByEmail(trustedEmail).orElse(null);
+            if (existingUser != null) {
+                AccountStatusPolicy.requireActive(existingUser);
+                cooldownService.assertKakaoRegistrationAllowed(kakaoUserInfo.providerUserId(), trustedEmail);
+                return createAccountLinkAttempt(existingUser, kakaoUserInfo.providerUserId());
+            }
+        }
+
+        return KakaoCallbackResponse.authenticated(createLoginResponse(createSocialAccount(kakaoUserInfo, trustedEmail).getUser()));
+    }
+
+    @Transactional
+    public EmailVerificationResponse sendAccountLinkCode(String token) {
+        KakaoAccountLinkAttempt attempt = requireActiveAttempt(token);
+        AccountStatusPolicy.requireActive(attempt.getUser());
+        Long verificationCodeId = emailVerificationService.sendAccountLinkCode(attempt.getUser().getEmail());
+        attempt.setVerificationCodeId(verificationCodeId);
+        return new EmailVerificationResponse(false, "기존 계정 이메일로 인증번호를 보냈어요.");
+    }
+
+    @Transactional
+    public EmailVerificationResponse verifyAccountLinkCode(String token, String code) {
+        KakaoAccountLinkAttempt attempt = requireActiveAttempt(token);
+        if (attempt.getVerificationCodeId() == null) {
+            throw new IllegalArgumentException("먼저 인증번호를 요청해주세요.");
+        }
+        emailVerificationService.verifyAccountLinkCode(
+            attempt.getUser().getEmail(), attempt.getVerificationCodeId(), code
+        );
+        attempt.markEmailVerified(now());
+        return new EmailVerificationResponse(true, "기존 계정 확인이 완료되었습니다.");
+    }
+
+    @Transactional
+    public LoginResponse completeAccountLink(String token) {
+        KakaoAccountLinkAttempt attempt = requireActiveAttempt(token);
+        if (!attempt.isEmailVerified() || attempt.getVerificationCodeId() == null) {
+            throw new IllegalArgumentException("계정 연결 전에 이메일 인증을 완료해주세요.");
+        }
+        User user = userRepository.findByIdForUpdate(attempt.getUser().getId())
+            .orElseThrow(() -> new IllegalArgumentException("계정 연결을 다시 시작해주세요."));
+        AccountStatusPolicy.requireActive(user);
+        if (socialAccountRepository.existsByUserIdAndProvider(user.getId(), SocialProvider.KAKAO)
+            || socialAccountRepository.findByProviderAndProviderUserId(SocialProvider.KAKAO, attempt.getProviderUserId()).isPresent()) {
+            throw new IllegalArgumentException("이미 연결된 카카오 계정입니다.");
+        }
+        cooldownService.assertKakaoRegistrationAllowed(attempt.getProviderUserId(), user.getEmail());
+        emailVerificationService.consumeAccountLinkVerification(user.getEmail(), attempt.getVerificationCodeId());
+        try {
+            socialAccountRepository.saveAndFlush(new SocialAccount(
+                user, SocialProvider.KAKAO, attempt.getProviderUserId(), user.getEmail()
+            ));
+        } catch (DataIntegrityViolationException exception) {
+            throw new IllegalArgumentException("이미 연결된 카카오 계정입니다.");
+        }
+        attempt.consume(now());
+        return createLoginResponse(user);
     }
 
     @Transactional
@@ -131,16 +219,15 @@ public class KakaoAuthService {
         return kakaoOAuthClient.requestUserInfo(tokenResponse.accessToken());
     }
 
-    private SocialAccount createSocialAccount(KakaoUserInfo kakaoUserInfo) {
-        String email = normalizeEmail(kakaoUserInfo.email());
+    private SocialAccount createSocialAccount(KakaoUserInfo kakaoUserInfo, String email) {
         cooldownService.assertKakaoRegistrationAllowed(kakaoUserInfo.providerUserId(), email);
         String accountEmail = StringUtils.hasText(email)
             ? email
             : "kakao-" + kakaoUserInfo.providerUserId() + "@kakao.local";
-        User user = userRepository.findByEmail(accountEmail)
-            .orElseGet(() -> createKakaoUser(kakaoUserInfo, accountEmail));
-
-        AccountStatusPolicy.requireActive(user);
+        if (userRepository.existsByEmail(accountEmail)) {
+            throw new IllegalArgumentException("이 계정은 자동으로 연결할 수 없습니다. 기존 계정으로 로그인해주세요.");
+        }
+        User user = createKakaoUser(kakaoUserInfo, accountEmail);
 
         return socialAccountRepository.save(new SocialAccount(
             user,
@@ -162,11 +249,39 @@ public class KakaoAuthService {
 
     private LoginResponse createLoginResponse(User user) {
         AccountStatusPolicy.requireActive(user);
-        String accessToken = jwtTokenProvider.createToken(user.getId(), user.getEmail());
+        String accessToken = jwtTokenProvider.createToken(user.getId(), user.getEmail(), user.getAuthVersion());
         return new LoginResponse(accessToken, "Bearer", UserResponse.from(user));
     }
 
     private String normalizeEmail(String email) {
         return StringUtils.hasText(email) ? email.trim().toLowerCase() : null;
+    }
+
+    private String trustedEmail(KakaoUserInfo info) {
+        return info.emailValid() && info.emailVerified() ? normalizeEmail(info.email()) : null;
+    }
+
+    private KakaoCallbackResponse createAccountLinkAttempt(User user, String providerUserId) {
+        byte[] bytes = new byte[32];
+        secureRandom.nextBytes(bytes);
+        String token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+        LocalDateTime current = now();
+        linkAttemptRepository.save(new KakaoAccountLinkAttempt(
+            TokenHashUtil.sha256(token), user, providerUserId, current, current.plusMinutes(linkAttemptValidMinutes)
+        ));
+        return KakaoCallbackResponse.linkRequired(token, EmailMaskingUtil.mask(user.getEmail()));
+    }
+
+    private KakaoAccountLinkAttempt requireActiveAttempt(String token) {
+        KakaoAccountLinkAttempt attempt = linkAttemptRepository.findByTokenHashForUpdate(TokenHashUtil.sha256(token))
+            .orElseThrow(() -> new IllegalArgumentException("계정 연결 요청이 유효하지 않습니다. 카카오 로그인을 다시 진행해주세요."));
+        if (!attempt.isActive(now())) {
+            throw new IllegalArgumentException("계정 연결 시간이 만료되었습니다. 카카오 로그인을 다시 진행해주세요.");
+        }
+        return attempt;
+    }
+
+    private LocalDateTime now() {
+        return LocalDateTime.now(clock);
     }
 }

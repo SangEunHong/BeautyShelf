@@ -33,6 +33,14 @@ public class ProductController {
         return ApiResponse.ok(productService.createProduct(principal.userId(), request));
     }
 
+    @PostMapping("/products/duplicate-candidates")
+    public ApiResponse<List<ProductDuplicateCandidateResponse>> getDuplicateCandidates(
+        @AuthenticationPrincipal AuthenticatedUser principal,
+        @RequestBody ProductDuplicateCandidateRequest request
+    ) {
+        return ApiResponse.ok(productService.getDuplicateCandidates(principal.userId(), request));
+    }
+
     @GetMapping("/products")
     public ApiResponse<List<ProductListResponse>> getProducts(
         @AuthenticationPrincipal AuthenticatedUser principal,
@@ -65,6 +73,15 @@ public class ProductController {
         @Valid @RequestBody ProductUpdateRequest request
     ) {
         return ApiResponse.ok(productService.updateProduct(principal.userId(), productId, request));
+    }
+
+    @PatchMapping("/products/{productId}/featured-unit/{unitId}")
+    public ApiResponse<ProductDetailResponse> selectFeaturedProductUnit(
+        @AuthenticationPrincipal AuthenticatedUser principal,
+        @PathVariable Long productId,
+        @PathVariable Long unitId
+    ) {
+        return ApiResponse.ok(productService.selectFeaturedProductUnit(principal.userId(), productId, unitId));
     }
 
     @DeleteMapping("/products/{productId}")
@@ -109,6 +126,15 @@ public class ProductController {
         @Valid @RequestBody ProductUnitUpdateRequest request
     ) {
         return ApiResponse.ok(productService.updateProductUnit(principal.userId(), unitId, request));
+    }
+
+    @PatchMapping("/product-units/{unitId}/usage-deadline")
+    public ApiResponse<ProductUnitResponse> updateProductUnitUsageDeadline(
+        @AuthenticationPrincipal AuthenticatedUser principal,
+        @PathVariable Long unitId,
+        @Valid @RequestBody UsageDeadlinePolicyRequest request
+    ) {
+        return ApiResponse.ok(productService.updateProductUnitUsageDeadline(principal.userId(), unitId, request.policy()));
     }
 
     @PatchMapping("/product-units/{unitId}/open")

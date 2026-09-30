@@ -4,6 +4,8 @@ import com.beautyshelf.common.api.IdCountProjection;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import com.beautyshelf.user.UserRole;
+import com.beautyshelf.user.UserStatus;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
@@ -16,6 +18,12 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
 
     @EntityGraph(attributePaths = {"category", "units"})
     List<Product> findByUserIdOrderByCreatedAtDesc(Long userId);
+
+    @EntityGraph(attributePaths = {"units"})
+    List<Product> findByUserIdAndProductNameStartingWithIgnoreCaseOrderByCreatedAtDesc(Long userId, String productNamePrefix);
+
+    @EntityGraph(attributePaths = {"user", "category", "units"})
+    List<Product> findAllByOrderByCreatedAtDesc();
 
     @EntityGraph(attributePaths = {"category", "units"})
     Optional<Product> findByIdAndUserId(Long id, Long userId);
@@ -33,6 +41,9 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
 
     List<Product> findTop50ByUserIdAndImageUrlIsNotNullOrderByUpdatedAtDesc(Long userId);
     long countByUserId(Long userId);
+
+    @Query("select count(product) from Product product where product.user.role = :role and product.user.status in :statuses")
+    long countForUsers(@Param("role") UserRole role, @Param("statuses") List<UserStatus> statuses);
 
     long countByCategoryId(Long categoryId);
 

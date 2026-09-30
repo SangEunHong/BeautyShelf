@@ -1,4 +1,4 @@
-import { AuthUser } from '../api/authApi';
+import { AuthUser, revokeSession } from '../api/authApi';
 import { clearAccessToken, getAccessToken, setAccessToken } from '../api/client';
 
 const USER_KEY = 'beautyshelf.user';
@@ -41,4 +41,17 @@ export function isTermsConsentRequired() {
 export function logout() {
   clearAccessToken();
   localStorage.removeItem(USER_KEY);
+}
+
+export async function revokeAndLogout(): Promise<boolean> {
+  // Start the authenticated request before removing the local token. The UI
+  // can still log out if the server is unavailable or does not answer quickly.
+  const request = getAccessToken() ? revokeSession(AbortSignal.timeout(3000)) : Promise.resolve();
+  logout();
+  try {
+    await request;
+    return true;
+  } catch {
+    return false;
+  }
 }

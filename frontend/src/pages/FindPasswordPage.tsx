@@ -7,6 +7,8 @@ import {
 } from '../api/authRecoveryApi';
 import { logout } from '../auth/authStore';
 import { ApiRequestError } from '../api/client';
+import '../styles/public-auth.css';
+import { Button } from '../components/ui/Button';
 import { AuthLayout } from '../components/auth/AuthLayout';
 import { PasswordVisibilityIcon } from '../components/auth/PasswordVisibilityIcon';
 import { StatusMessage } from '../components/ui/StatusMessage';
@@ -30,10 +32,11 @@ function getPasswordResetErrorMessage(error: unknown, stage: PasswordResetErrorS
     const messages: Record<string, string> = {
       EMAIL_NOT_FOUND: '입력한 이메일을 확인해주세요.',
       PASSWORD_RESET_EMAIL_INVALID: '입력한 이메일을 확인해주세요.',
-      PASSWORD_RESET_CODE_INVALID: '인증번호가 올바르지 않습니다.',
+      PASSWORD_RESET_CODE_INVALID: '인증번호가 올바르지 않거나 만료되었습니다. 다시 발급해주세요.',
       PASSWORD_RESET_CODE_EXPIRED: '인증번호가 만료되었습니다. 다시 발급해주세요.',
       PASSWORD_RESET_CODE_ATTEMPTS_EXCEEDED: '인증번호가 올바르지 않습니다.',
       EMAIL_VERIFICATION_RESEND_TOO_SOON: '잠시 후 다시 인증번호를 요청해주세요.',
+      AUTH_RATE_LIMIT_EXCEEDED: '요청이 너무 많습니다. 잠시 후 다시 시도해주세요.',
     };
     return messages[error.code] ?? '요청을 처리하지 못했습니다. 잠시 후 다시 시도해주세요.';
   }
@@ -173,6 +176,7 @@ export function FindPasswordPage() {
   }
 
   return (
+    <div className="public-auth public-auth--support figma-shell">
     <AuthLayout
       eyebrow="Password reset"
       title="새 비밀번호를 설정해요."
@@ -184,6 +188,12 @@ export function FindPasswordPage() {
           <h1>비밀번호 찾기</h1>
           <p>가입한 이메일 주소를 입력해주세요.</p>
         </div>
+
+        <ol className="auth-recovery-steps" aria-label="비밀번호 찾기 진행 단계">
+          <li aria-current={!codeSent ? 'step' : undefined}>1. 이메일</li>
+          <li aria-current={codeSent && !verified ? 'step' : undefined}>2. 인증번호</li>
+          <li aria-current={verified ? 'step' : undefined}>3. 새 비밀번호</li>
+        </ol>
 
         <label>
           이메일
@@ -280,9 +290,9 @@ export function FindPasswordPage() {
               {fieldErrors.newPasswordConfirm && <span className="auth-field-error">{fieldErrors.newPasswordConfirm}</span>}
             </label>
 
-            <button disabled={submitting} type="submit">
+            <Button disabled={submitting} type="submit">
               {submitting ? '비밀번호 변경 중' : '비밀번호 변경'}
-            </button>
+            </Button>
           </>
         )}
 
@@ -296,5 +306,6 @@ export function FindPasswordPage() {
         </p>
       </form>
     </AuthLayout>
+    </div>
   );
 }

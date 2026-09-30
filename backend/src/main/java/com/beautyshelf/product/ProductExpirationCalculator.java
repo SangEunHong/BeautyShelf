@@ -40,7 +40,11 @@ public final class ProductExpirationCalculator {
             return null;
         }
 
-        return unit.getOpenedDate().plusMonths(periodAfterOpeningMonths);
+        LocalDate openedExpirationDate = unit.getOpenedDate().plusMonths(periodAfterOpeningMonths);
+        LocalDate expirationDate = unit.getExpirationDate();
+        return expirationDate != null && openedExpirationDate.isAfter(expirationDate)
+            ? expirationDate
+            : openedExpirationDate;
     }
 
     private static EffectiveDeadlineBasis resolveBasis(ProductUnit unit, LocalDate openedExpirationDate) {

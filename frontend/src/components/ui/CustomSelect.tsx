@@ -16,6 +16,7 @@ type CustomSelectProps = {
   value: string;
   onChange: (value: string) => void;
   placement?: 'auto' | 'bottom';
+  mobilePlacement?: 'bottom';
 };
 
 type MenuPosition = {
@@ -32,6 +33,7 @@ export function CustomSelect({
   onChange,
   options,
   placement = 'auto',
+  mobilePlacement,
   placeholder = '선택',
   value,
 }: CustomSelectProps) {
@@ -94,7 +96,10 @@ export function CustomSelect({
       const estimatedMenuHeight = Math.min(280, (options.length * 46) + 16);
       const spaceBelow = window.innerHeight - rect.bottom - viewportPadding;
       const spaceAbove = rect.top - viewportPadding;
-      const openUpward = placement === 'auto' && spaceBelow < estimatedMenuHeight && spaceAbove > spaceBelow;
+      const effectivePlacement = window.matchMedia('(max-width: 639px)').matches
+        ? mobilePlacement ?? placement
+        : placement;
+      const openUpward = effectivePlacement === 'auto' && spaceBelow < estimatedMenuHeight && spaceAbove > spaceBelow;
       const maxHeight = Math.max(44, Math.min(280, (openUpward ? spaceAbove : spaceBelow) - gap));
       const width = Math.min(rect.width, window.innerWidth - (viewportPadding * 2));
       const left = Math.min(Math.max(viewportPadding, rect.left), window.innerWidth - width - viewportPadding);
@@ -112,7 +117,7 @@ export function CustomSelect({
       window.removeEventListener('resize', updateMenuPosition);
       window.removeEventListener('scroll', updateMenuPosition, true);
     };
-  }, [open, options.length, placement]);
+  }, [open, options.length, placement, mobilePlacement]);
 
   function handleSelect(nextValue: string) {
     onChange(nextValue);

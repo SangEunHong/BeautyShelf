@@ -2,5 +2,6 @@ package com.beautyshelf.auth.email;
 
 public enum EmailVerificationPurpose {
     SIGNUP,
-    PASSWORD_RESET
+    PASSWORD_RESET,
+    ACCOUNT_LINK
 }

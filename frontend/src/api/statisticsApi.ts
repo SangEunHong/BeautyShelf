@@ -36,6 +36,9 @@ export type StatisticsSummary = {
   finishedUnitCount: number;
   discardedUnitCount: number;
   repurchasedProductCount: number;
+  currentOwnedUnitCount: number;
+  expiringSoonUnitCount: number;
+  expiredUnitCount: number;
 };
 
 export type MonthlyUsageResult = {

@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 import com.beautyshelf.category.CategoryRepository;
 import com.beautyshelf.chatbot.KakaoChatbotUserRepository;
 import com.beautyshelf.product.ProductUnitRepository;
+import com.beautyshelf.product.ProductRepository;
 import com.beautyshelf.product.UsageStatus;
 import com.beautyshelf.product.UsageStatusCountProjection;
 import com.beautyshelf.user.LoginType;
@@ -26,11 +27,13 @@ class AdminDashboardServiceTest {
     private final ProductUnitRepository productUnitRepository = mock(ProductUnitRepository.class);
     private final KakaoChatbotUserRepository chatbotUserRepository = mock(KakaoChatbotUserRepository.class);
     private final CategoryRepository categoryRepository = mock(CategoryRepository.class);
+    private final ProductRepository productRepository = mock(ProductRepository.class);
     private final AdminDashboardService service = new AdminDashboardService(
         userRepository,
         productUnitRepository,
         chatbotUserRepository,
-        categoryRepository
+        categoryRepository,
+        productRepository
     );
 
     @Test

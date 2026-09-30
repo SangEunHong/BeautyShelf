@@ -14,6 +14,8 @@ import java.time.LocalDateTime;
 @Table(name = "categories")
 public class Category {
 
+    public static final String INTERNAL_FALLBACK_NAME = "미분류";
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;

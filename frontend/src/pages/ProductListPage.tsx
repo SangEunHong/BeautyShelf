@@ -1,60 +1,129 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import productShelfImage from '../assets/product_shelf.png';
-import { getProduct, getProducts, ProductDetail } from '../api/productApi';
+import {
+  discardProductUnit,
+  finishProductUnit,
+  getProduct,
+  getProducts,
+  ProductDetail,
+  UsageStatus,
+} from '../api/productApi';
 import {
   getDiscardedProducts,
   getFinishedProducts,
   StatusChangedProductUnit,
 } from '../api/statisticsApi';
 import { ProductCard } from '../components/product/ProductCard';
+import { Button } from '../components/ui/Button';
 import { EmptyState } from '../components/ui/EmptyState';
 import { FilterChips, FilterChipOption } from '../components/ui/FilterChips';
-import { PageTitle } from '../components/ui/PageTitle';
 import { StatusMessage } from '../components/ui/StatusMessage';
+import { useToast } from '../feedback/useToast';
 import {
   buildProductListCards,
-  isDueFilter,
+  getCurrentOwnedUnits,
   ProductListCardViewModel,
   ProductListFilterKey,
   ProductStatusHistoryMap,
 } from '../utils/productListView';
 
-type LoadState = 'idle' | 'loading' | 'success' | 'error';
+import '../styles/product-list.css';
 
-const filterOptions: Array<FilterChipOption<ProductListFilterKey>> = [
+type LoadState = 'idle' | 'loading' | 'success' | 'error';
+type ProductStatusTab = 'ALL' | 'NEEDS_ACTION' | 'UNOPENED' | 'IN_USE' | 'FINISHED' | 'DISCARDED' | 'SAMPLE';
+type DeadlineFilter = 'ALL' | '7' | '30' | '60' | '90';
+type SortOption = 'DEADLINE' | 'NEWEST' | 'OLDEST';
+type PendingDecision = {
+  productName: string;
+  unitId: number;
+  nextStatus: Extract<UsageStatus, 'FINISHED' | 'DISCARDED'>;
+};
+
+const filterOptions: Array<FilterChipOption<ProductStatusTab>> = [
   { key: 'ALL', label: '전체' },
+  { key: 'NEEDS_ACTION', label: '결정 필요' },
   { key: 'UNOPENED', label: '미개봉' },
-  { key: 'IN_USE', label: '사용중' },
-  { key: 'SAMPLE', label: '샘플' },
-  { key: 'D_90', label: 'D-90' },
-  { key: 'D_60', label: 'D-60' },
-  { key: 'D_30', label: 'D-30' },
-  { key: 'D_7', label: 'D-7' },
-  { key: 'D_DAY', label: 'D-Day' },
+  { key: 'IN_USE', label: '사용 중' },
   { key: 'FINISHED', label: '사용완료' },
   { key: 'DISCARDED', label: '폐기' },
+  { key: 'SAMPLE', label: '샘플' },
 ];
 
-function getInitialFilter(tab: string | null): ProductListFilterKey {
+function getStatusTab(tab: string | null): ProductStatusTab {
+  if (tab === 'needs-action') return 'NEEDS_ACTION';
+  if (tab === 'unopened') return 'UNOPENED';
+  if (tab === 'in-use') return 'IN_USE';
   if (tab === 'finished') return 'FINISHED';
   if (tab === 'discarded') return 'DISCARDED';
+  if (tab === 'sample') return 'SAMPLE';
   return 'ALL';
 }
 
-function resolveShelfColumnCount(width: number) {
-  if (width >= 1600) return 4;
-  if (width >= 1200) return 3;
-  if (width >= 768) return 2;
-  return 1;
+function getDeadlineFilter(value: string | null): DeadlineFilter {
+  return value === '7' || value === '30' || value === '60' || value === '90' ? value : 'ALL';
 }
 
-function groupCardsByRow(cards: ProductListCardViewModel[], columnCount: number) {
-  const rows: ProductListCardViewModel[][] = [];
-  for (let index = 0; index < cards.length; index += columnCount) {
-    rows.push(cards.slice(index, index + columnCount));
-  }
-  return rows;
+function getSortOption(value: string | null): SortOption {
+  return value === 'newest' ? 'NEWEST' : value === 'oldest' ? 'OLDEST' : 'DEADLINE';
+}
+
+function getStatusTabParam(tab: ProductStatusTab) {
+  const params: Partial<Record<ProductStatusTab, string>> = {
+    NEEDS_ACTION: 'needs-action',
+    UNOPENED: 'unopened',
+    IN_USE: 'in-use',
+    FINISHED: 'finished',
+    DISCARDED: 'discarded',
+    SAMPLE: 'sample',
+  };
+  return params[tab];
+}
+
+function getCardDeadline(card: ProductListCardViewModel) {
+  return card.unit?.recommendedUseByDate ?? card.product.nearestRecommendedUseByDate;
+}
+
+function createNeedsActionCards(
+  products: ProductDetail[],
+  statusHistory: ProductStatusHistoryMap,
+) {
+  return products.flatMap((product) => {
+    const baseCard = buildProductListCards([product], 'ALL', statusHistory)[0];
+    if (!baseCard) return [];
+    const currentOwnedCount = getCurrentOwnedUnits(product).length;
+
+    return product.units
+      .filter((unit) => (
+        unit.dateStatus === 'EXPIRED'
+        && (unit.usageStatus === 'UNOPENED' || unit.usageStatus === 'IN_USE')
+      ))
+      .map((unit): ProductListCardViewModel => ({
+        ...baseCard,
+        accessibleLabel: `${product.brand?.trim() ?? ''} ${product.productName} 상태 결정 필요`.trim(),
+        dDay: unit.dDay,
+        imageLabels: [`현재 보유 ${currentOwnedCount}`],
+        key: `product-${product.id}-needs-action-${unit.id}`,
+        to: `/products/${product.id}?unitId=${unit.id}`,
+        unit,
+        unitNo: product.units.findIndex((candidate) => candidate.id === unit.id) + 1,
+      }));
+  });
+}
+
+function sortCards(cards: ProductListCardViewModel[], sort: SortOption) {
+  return [...cards].sort((left, right) => {
+    if (sort === 'NEWEST' || sort === 'OLDEST') {
+      const comparison = left.product.createdAt.localeCompare(right.product.createdAt);
+      return (sort === 'NEWEST' ? -comparison : comparison) || left.key.localeCompare(right.key);
+    }
+
+    const leftDeadline = getCardDeadline(left);
+    const rightDeadline = getCardDeadline(right);
+    if (leftDeadline && rightDeadline) return leftDeadline.localeCompare(rightDeadline) || left.key.localeCompare(right.key);
+    if (leftDeadline) return -1;
+    if (rightDeadline) return 1;
+    return left.key.localeCompare(right.key);
+  });
 }
 
 function mergeProductIds(...productGroups: Array<Array<{ id: number }>>) {
@@ -72,17 +141,22 @@ function createStatusHistoryMap(
 
 export function ProductListPage() {
   const navigate = useNavigate();
+  const { showToast } = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
   const [products, setProducts] = useState<ProductDetail[]>([]);
   const [statusHistory, setStatusHistory] = useState<ProductStatusHistoryMap>(new Map());
   const [loadState, setLoadState] = useState<LoadState>('idle');
   const [errorMessage, setErrorMessage] = useState('');
-  const [activeFilter, setActiveFilter] = useState<ProductListFilterKey>(() => getInitialFilter(searchParams.get('tab')));
-  const [shelfColumnCount, setShelfColumnCount] = useState(() => (
-    typeof window === 'undefined' ? 4 : resolveShelfColumnCount(window.innerWidth)
-  ));
+  const [refreshVersion, setRefreshVersion] = useState(0);
+  const [pendingDecision, setPendingDecision] = useState<PendingDecision | null>(null);
+  const [isDeciding, setIsDeciding] = useState(false);
+  const [decisionError, setDecisionError] = useState('');
+
   const query = (searchParams.get('query') ?? '').trim();
   const normalizedQuery = query.toLocaleLowerCase('ko-KR');
+  const activeFilter = getStatusTab(searchParams.get('tab'));
+  const deadlineFilter = getDeadlineFilter(searchParams.get('deadline'));
+  const sortOption = getSortOption(searchParams.get('sort'));
 
   useEffect(() => {
     let cancelled = false;
@@ -113,14 +187,8 @@ export function ProductListPage() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [refreshVersion]);
 
-  useEffect(() => {
-    const updateColumnCount = () => setShelfColumnCount(resolveShelfColumnCount(window.innerWidth));
-    updateColumnCount();
-    window.addEventListener('resize', updateColumnCount);
-    return () => window.removeEventListener('resize', updateColumnCount);
-  }, []);
 
   const searchMatchedProducts = useMemo(() => {
     if (!normalizedQuery) return products;
@@ -132,18 +200,49 @@ export function ProductListPage() {
     ].some((value) => (value ?? '').toLocaleLowerCase('ko-KR').includes(normalizedQuery)));
   }, [normalizedQuery, products]);
 
-  const cards = useMemo(
-    () => buildProductListCards(searchMatchedProducts, activeFilter, statusHistory),
-    [activeFilter, searchMatchedProducts, statusHistory],
-  );
-  const cardRows = groupCardsByRow(cards, shelfColumnCount);
+  const needsActionCount = useMemo(() => products.reduce((count, product) => (
+    count + product.units.filter((unit) => (
+      unit.dateStatus === 'EXPIRED'
+      && (unit.usageStatus === 'UNOPENED' || unit.usageStatus === 'IN_USE')
+    )).length
+  ), 0), [products]);
+  const statusFilterOptions = useMemo(() => filterOptions.map((option) => (
+    option.key === 'NEEDS_ACTION'
+      ? { ...option, label: `결정 필요 ${needsActionCount}` }
+      : option
+  )), [needsActionCount]);
+  const cards = useMemo(() => {
+    const statusCards = activeFilter === 'NEEDS_ACTION'
+      ? createNeedsActionCards(searchMatchedProducts, statusHistory)
+      : buildProductListCards(
+        searchMatchedProducts,
+        activeFilter as ProductListFilterKey,
+        statusHistory,
+      );
+    const deadlineDays = deadlineFilter === 'ALL' ? null : Number(deadlineFilter);
+    const deadlineCards = deadlineDays === null
+      ? statusCards
+      : statusCards.filter((card) => card.unit && card.unit.dDay >= 0 && card.unit.dDay <= deadlineDays);
+    return sortCards(deadlineCards, sortOption);
+  }, [activeFilter, deadlineFilter, searchMatchedProducts, sortOption, statusHistory]);
   const hasAnyProducts = products.length > 0;
   const isProductListCompletelyEmpty = loadState === 'success' && !hasAnyProducts;
   const isSearchEmpty = loadState === 'success' && !isProductListCompletelyEmpty && Boolean(query) && searchMatchedProducts.length === 0;
-  const isFilteredEmpty = loadState === 'success' && !isProductListCompletelyEmpty && !query && cards.length === 0;
-  const resultCountLabel = isDueFilter(activeFilter)
-    ? `보유 제품 ${cards.length}개`
+  const isFilteredEmpty = loadState === 'success' && !isProductListCompletelyEmpty && !isSearchEmpty && cards.length === 0;
+  const resultCountLabel = activeFilter === 'NEEDS_ACTION'
+    ? `결정 필요 보유분 ${cards.length}개`
     : `제품 ${cards.length}개`;
+
+  function updateSearchParam(key: string, value?: string) {
+    const nextParams = new URLSearchParams(searchParams);
+    if (value) nextParams.set(key, value);
+    else nextParams.delete(key);
+    setSearchParams(nextParams);
+  }
+
+  function handleStatusFilterChange(nextFilter: ProductStatusTab) {
+    updateSearchParam('tab', getStatusTabParam(nextFilter));
+  }
 
   function handleSearchReset() {
     const nextParams = new URLSearchParams(searchParams);
@@ -155,38 +254,111 @@ export function ProductListPage() {
     navigate(`/products/${productId}#same-product-add`);
   }
 
-  return (
-    <main className="page page--products prototype-app-page">
-      <PageTitle
-        className="prototype-page-title prototype-page-title--products"
-        actions={
-          <Link className="button-link" to="/products/new">
-            제품 등록
-          </Link>
-        }
-        description="제품별 보유 현황과 보유 제품별 권장 사용기한을 탭에서 확인할 수 있어요."
-        eyebrow="Products"
-        title="내 화장품"
-      />
+  function openDecisionModal(
+    card: ProductListCardViewModel,
+    nextStatus: Extract<UsageStatus, 'FINISHED' | 'DISCARDED'>,
+  ) {
+    if (!card.unit) return;
+    setDecisionError('');
+    setPendingDecision({
+      productName: [card.product.brand?.trim(), card.product.productName].filter(Boolean).join(' '),
+      unitId: card.unit.id,
+      nextStatus,
+    });
+  }
 
+  function closeDecisionModal() {
+    if (isDeciding) return;
+    setPendingDecision(null);
+    setDecisionError('');
+  }
+
+  async function handleStatusDecision() {
+    if (!pendingDecision) return;
+    setIsDeciding(true);
+    setDecisionError('');
+    try {
+      if (pendingDecision.nextStatus === 'FINISHED') {
+        await finishProductUnit(pendingDecision.unitId);
+      } else {
+        await discardProductUnit(pendingDecision.unitId);
+      }
+      setPendingDecision(null);
+      setRefreshVersion((current) => current + 1);
+      showToast(pendingDecision.nextStatus === 'FINISHED' ? '사용완료 처리되었습니다.' : '폐기 처리되었습니다.');
+    } catch (error: unknown) {
+      setDecisionError(error instanceof Error ? error.message : '보유 제품 상태를 변경하지 못했습니다.');
+    } finally {
+      setIsDeciding(false);
+    }
+  }
+
+  return (
+    <main className="page product-list-page">
       {!isProductListCompletelyEmpty && (
-      <section className="product-list-toolbar" aria-label="제품 목록 도구">
+      <section className="product-list-page__toolbar" aria-label="제품 목록 도구">
+        <label className="product-list-page__search">
+          <span aria-hidden="true" className="product-list-page__search-icon">⌕</span>
+          <input
+            aria-label="제품 검색"
+            type="search"
+            value={searchParams.get('query') ?? ''}
+            placeholder="브랜드, 제품명 검색"
+            onChange={(event) => {
+              const nextParams = new URLSearchParams(searchParams);
+              if (event.target.value) nextParams.set('query', event.target.value);
+              else nextParams.delete('query');
+              setSearchParams(nextParams, { replace: true });
+            }}
+          />
+        </label>
         <FilterChips
-          ariaLabel="제품 필터"
-          className="product-list-filters"
-          options={filterOptions}
+          ariaLabel="제품 상태 필터"
+          className="product-list-page__filters"
+          options={statusFilterOptions}
           value={activeFilter}
-          onChange={setActiveFilter}
+          onChange={handleStatusFilterChange}
         />
-        <span className="product-list-count">
+        <div className="product-list-page__selects">
+          <label>
+            <span>기한</span>
+            <select
+              aria-label="기한 필터"
+              value={deadlineFilter}
+              onChange={(event) => updateSearchParam('deadline', event.target.value === 'ALL' ? undefined : event.target.value)}
+            >
+              <option value="ALL">전체</option>
+              <option value="7">7일 이내</option>
+              <option value="30">30일 이내</option>
+              <option value="60">60일 이내</option>
+              <option value="90">90일 이내</option>
+            </select>
+          </label>
+          <label>
+            <span>정렬</span>
+            <select
+              aria-label="제품 정렬"
+              value={sortOption}
+              onChange={(event) => {
+                const value = event.target.value as SortOption;
+                updateSearchParam('sort', value === 'DEADLINE' ? undefined : value.toLowerCase());
+              }}
+            >
+              <option value="DEADLINE">사용기한 임박순</option>
+              <option value="NEWEST">최신 등록순</option>
+              <option value="OLDEST">오래된 등록순</option>
+            </select>
+          </label>
+        </div>
+        <span className="product-list-page__count">
           {loadState === 'success' ? resultCountLabel : '제품 목록을 불러오는 중'}
         </span>
       </section>)}
 
       {!isProductListCompletelyEmpty && loadState === 'success' && query && (
-        <div className="product-search-summary" aria-live="polite">
+        <div className="product-list-page__search-summary" aria-live="polite">
           <strong>‘{query}’ 검색 결과 {cards.length}개</strong>
-          <button type="button" onClick={handleSearchReset}>검색 초기화</button>
+          <button className="ui-button ui-button--ghost ui-button--sm" type="button" onClick={handleSearchReset}>검색 초기화</button>
         </div>
       )}
 
@@ -195,8 +367,8 @@ export function ProductListPage() {
 
       {isProductListCompletelyEmpty ? (
         <EmptyState
-          action={<Link className="button-link" to="/products/new">첫 제품 등록하기</Link>}
-          className="ui-empty-state--overview product-list-empty-overview"
+          action={<Link className="ui-button ui-button--primary ui-button--md" to="/products/new">첫 제품 등록하기</Link>}
+          className="ui-empty-state--overview"
           description="화장품을 등록하고 유통기한과 개봉 상태를 한곳에서 관리해보세요."
           helperText="같은 제품도 유통기한이 다르면 각각 등록할 수 있어요."
           icon={<span className="ui-empty-state__product-icon" />}
@@ -204,44 +376,65 @@ export function ProductListPage() {
         />
       ) : isSearchEmpty ? (
         <EmptyState
-          action={<button className="button-link" type="button" onClick={handleSearchReset}>검색 초기화</button>}
-          className="ui-empty-state--compact product-search-empty"
+          action={<button className="ui-button ui-button--primary ui-button--md" type="button" onClick={handleSearchReset}>검색 초기화</button>}
+          className="ui-empty-state--compact"
           description="검색어를 지우거나 다른 검색어로 다시 찾아보세요."
           title="검색 결과가 없어요"
         />
       ) : isFilteredEmpty ? (
         <EmptyState
-          action={<button className="button-link" type="button" onClick={() => setActiveFilter('ALL')}>전체 보기</button>}
-          className="ui-empty-state--compact product-search-empty"
+          action={<button className="ui-button ui-button--primary ui-button--md" type="button" onClick={() => handleStatusFilterChange('ALL')}>전체 보기</button>}
+          className="ui-empty-state--compact"
           description="다른 상태 필터를 선택해보세요."
           title="이 조건에 해당하는 제품이 없어요"
         />
       ) : null}
 
       {loadState === 'success' && cards.length > 0 && (
-        <section className="product-shelf-list" aria-label="제품 목록">
-          {cardRows.map((row) => (
-            <div className="product-shelf-row" key={`shelf-row-${row[0].key}`}>
-              <div
-                className="product-shelf-row__cards"
-                style={{ gridTemplateColumns: `repeat(${shelfColumnCount}, minmax(0, 1fr))` }}
-              >
-                {row.map((card) => (
-                  <ProductCard
-                    card={card}
-                    key={card.key}
-                    onReregister={activeFilter === 'FINISHED' || activeFilter === 'DISCARDED' ? handleReregister : undefined}
-                  />
-                ))}
-              </div>
-              <div
-                aria-hidden="true"
-                className="product-shelf-row__shelf"
-                style={{ borderImageSource: `url(${productShelfImage})` }}
-              />
-            </div>
+        <section className="product-list-page__grid" aria-label="제품 목록">
+          {cards.map((card) => (
+            <ProductCard
+              card={card}
+              key={card.key}
+              onReregister={activeFilter === 'FINISHED' || activeFilter === 'DISCARDED' ? handleReregister : undefined}
+              onStatusDecision={activeFilter === 'NEEDS_ACTION' ? openDecisionModal : undefined}
+            />
           ))}
+          <Link className="product-list-page__add" to="/products/new">
+            <span aria-hidden="true">+</span>
+            제품 추가하기
+          </Link>
         </section>
+      )}
+
+      {pendingDecision && (
+        <div className="product-list-decision-modal__backdrop" role="presentation" onMouseDown={closeDecisionModal}>
+          <section
+            aria-labelledby="product-list-decision-modal-title"
+            aria-modal="true"
+            className="product-list-decision-modal"
+            role="dialog"
+            onMouseDown={(event) => event.stopPropagation()}
+          >
+            <p className="ui-eyebrow">STATUS UPDATE</p>
+            <h2 id="product-list-decision-modal-title">
+              {pendingDecision.nextStatus === 'FINISHED' ? '사용 완료 처리' : '폐기 처리'}
+            </h2>
+            <p><strong>{pendingDecision.productName}</strong> 보유분을 {pendingDecision.nextStatus === 'FINISHED' ? '사용 완료 처리할까요?' : '폐기 처리할까요?'}</p>
+            {pendingDecision.nextStatus === 'DISCARDED' && <p className="product-list-decision-modal__hint">폐기 처리 후 폐기 이력에서 확인할 수 있습니다.</p>}
+            {decisionError && <StatusMessage role="alert" tone="error">{decisionError}</StatusMessage>}
+            <div className="product-list-decision-modal__actions">
+              <Button disabled={isDeciding} variant="secondary" onClick={closeDecisionModal}>취소</Button>
+              <Button
+                disabled={isDeciding}
+                variant={pendingDecision.nextStatus === 'DISCARDED' ? 'danger' : 'primary'}
+                onClick={() => void handleStatusDecision()}
+              >
+                {isDeciding ? '처리 중...' : pendingDecision.nextStatus === 'FINISHED' ? '사용 완료' : '폐기'}
+              </Button>
+            </div>
+          </section>
+        </div>
       )}
     </main>
   );

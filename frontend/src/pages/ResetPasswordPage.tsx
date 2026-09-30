@@ -1,6 +1,9 @@
 import { FormEvent, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { confirmPasswordReset } from '../api/authRecoveryApi';
+import { isAuthenticated, logout } from '../auth/authStore';
+import '../styles/public-auth.css';
+import { Button } from '../components/ui/Button';
 import { AuthLayout } from '../components/auth/AuthLayout';
 import { PasswordVisibilityIcon } from '../components/auth/PasswordVisibilityIcon';
 import { StatusMessage } from '../components/ui/StatusMessage';
@@ -30,6 +33,7 @@ export function ResetPasswordPage() {
 
     try {
       const response = await confirmPasswordReset({ resetToken: token, newPassword, newPasswordConfirm });
+      if (isAuthenticated()) logout();
       setMessage(response.message);
       setNewPassword('');
       setNewPasswordConfirm('');
@@ -41,6 +45,7 @@ export function ResetPasswordPage() {
   }
 
   return (
+    <div className="public-auth public-auth--support figma-shell">
     <AuthLayout
       eyebrow="Reset password"
       title="새 비밀번호로 바꿔볼게요."
@@ -105,14 +110,15 @@ export function ResetPasswordPage() {
         {message && <StatusMessage tone="success">{message}</StatusMessage>}
         {errorMessage && <StatusMessage tone="error">{errorMessage}</StatusMessage>}
 
-        <button disabled={submitting} type="submit">
+        <Button disabled={submitting} type="submit">
           {submitting ? '변경 중' : '비밀번호 변경'}
-        </button>
+        </Button>
 
         <p className="auth-link">
           변경을 마쳤다면 <Link to="/login">로그인</Link>
         </p>
       </form>
     </AuthLayout>
+    </div>
   );
 }

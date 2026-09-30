@@ -14,10 +14,14 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "social_accounts")
+@Table(name = "social_accounts", uniqueConstraints = {
+    @UniqueConstraint(name = "uk_social_accounts_provider_user", columnNames = {"provider", "provider_user_id"}),
+    @UniqueConstraint(name = "uk_social_accounts_user_provider", columnNames = {"user_id", "provider"})
+})
 public class SocialAccount {
 
     @Id

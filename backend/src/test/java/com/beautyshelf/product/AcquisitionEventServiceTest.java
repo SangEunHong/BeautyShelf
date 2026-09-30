@@ -1,6 +1,7 @@
 package com.beautyshelf.product;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -146,16 +147,46 @@ class AcquisitionEventServiceTest {
         Product product = product(100L);
         AcquisitionEvent additional = event(product, 400L, AcquisitionEventType.ADDITIONAL);
         ProductUnit unit = new ProductUnit(LocalDate.of(2027, 12, 31), UsageStatus.UNOPENED, null, null, null);
-        unit.assignProduct(product);
+        ReflectionTestUtils.setField(unit, "id", 500L);
+        product.addUnit(unit);
         unit.assignAcquisitionEvent(additional);
+        product.selectFeaturedUnit(unit);
         when(productUnitRepository.findByIdAndProductUserId(500L, 1L)).thenReturn(Optional.of(unit));
         when(productUnitRepository.countByAcquisitionEventId(400L)).thenReturn(0L);
 
         productService.deleteProductUnit(1L, 500L);
 
-        verify(productUnitRepository).delete(unit);
         verify(productUnitRepository).flush();
         verify(acquisitionEventRepository).delete(additional);
+        assertThat(product.getUnits()).doesNotContain(unit);
+        assertThat(unit.getProduct()).isNull();
+        assertThat(product.getFeaturedProductUnitId()).isNull();
+    }
+
+    @Test
+    void selectingFeaturedUnitPersistsTheSelectedUnitOnItsProduct() {
+        Product product = product(100L);
+        ProductUnit first = unit(product, 500L);
+        ProductUnit second = unit(product, 501L);
+        when(productRepository.findByIdAndUserIdForUpdate(100L, 1L)).thenReturn(Optional.of(product));
+
+        ProductDetailResponse response = productService.selectFeaturedProductUnit(1L, 100L, 501L);
+
+        assertThat(product.getFeaturedProductUnitId()).isEqualTo(501L);
+        assertThat(response.featuredProductUnitId()).isEqualTo(501L);
+        assertThat(response.nearestExpirationDate()).isEqualTo(second.getExpirationDate());
+        assertThat(response.units()).extracting(ProductUnitResponse::id).containsExactly(first.getId(), second.getId());
+    }
+
+    @Test
+    void selectingAnotherProductsUnitIsRejected() {
+        Product product = product(100L);
+        Product otherProduct = product(101L);
+        unit(otherProduct, 501L);
+        when(productRepository.findByIdAndUserIdForUpdate(100L, 1L)).thenReturn(Optional.of(product));
+
+        assertThatThrownBy(() -> productService.selectFeaturedProductUnit(1L, 100L, 501L))
+            .isInstanceOf(ProductUnitNotFoundException.class);
     }
 
     private ProductUnitRequest unitRequest() {
@@ -199,6 +230,13 @@ class AcquisitionEventServiceTest {
         };
         ReflectionTestUtils.setField(event, "id", id);
         return event;
+    }
+
+    private ProductUnit unit(Product product, Long id) {
+        ProductUnit unit = new ProductUnit(LocalDate.of(2027, 12, 31), UsageStatus.UNOPENED, null, null, null);
+        ReflectionTestUtils.setField(unit, "id", id);
+        product.addUnit(unit);
+        return unit;
     }
 
     private Category activeCategory(Long id, String name) {

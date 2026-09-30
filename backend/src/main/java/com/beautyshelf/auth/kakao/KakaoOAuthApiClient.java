@@ -73,6 +73,10 @@ public class KakaoOAuthApiClient implements KakaoOAuthClient {
         String email = kakaoAccount.get("email") == null ? null : String.valueOf(kakaoAccount.get("email"));
         String nickname = profile.get("nickname") == null ? "Kakao User" : String.valueOf(profile.get("nickname"));
 
-        return new KakaoUserInfo(providerUserId, email, nickname);
+        return new KakaoUserInfo(
+            providerUserId, email, nickname,
+            Boolean.TRUE.equals(kakaoAccount.get("is_email_valid")),
+            Boolean.TRUE.equals(kakaoAccount.get("is_email_verified"))
+        );
     }
 }

@@ -212,6 +212,18 @@ public class ProductUnit {
         usageDeadlineSelectedAt = LocalDateTime.now();
     }
 
+    public void useRecommendedDate() {
+        if (usageStatus != UsageStatus.UNOPENED && usageStatus != UsageStatus.IN_USE) {
+            throw new IllegalStateException("Completed product units cannot change their usage deadline.");
+        }
+        if (usageDeadlinePolicy == UsageDeadlinePolicy.RECOMMENDED_DATE) {
+            return;
+        }
+
+        usageDeadlinePolicy = UsageDeadlinePolicy.RECOMMENDED_DATE;
+        usageDeadlineSelectedAt = LocalDateTime.now();
+    }
+
     private void validateCompletableStatus(String actionName) {
         if (usageStatus != UsageStatus.UNOPENED && usageStatus != UsageStatus.IN_USE) {
             throw new IllegalArgumentException("Only UNOPENED or IN_USE units can be " + actionName + ".");

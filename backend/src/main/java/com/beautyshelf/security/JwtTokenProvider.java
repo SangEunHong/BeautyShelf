@@ -34,21 +34,33 @@ public class JwtTokenProvider {
         secretKey = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
     }
 
-    public String createToken(Long userId, String email) {
+    public String createToken(Long userId, String email, long authVersion) {
         Date now = new Date();
         Date expiresAt = new Date(now.getTime() + expirationMillis);
 
         return Jwts.builder()
             .subject(email)
             .claim("userId", userId)
+            .claim("authVersion", authVersion)
             .issuedAt(now)
             .expiration(expiresAt)
             .signWith(secretKey)
             .compact();
     }
 
-    public String getSubject(String token) {
-        return parseClaims(token).getSubject();
+    public TokenIdentity getIdentity(String token) {
+        Claims claims = parseClaims(token);
+        String email = claims.getSubject();
+        Object userId = claims.get("userId");
+        Object authVersion = claims.get("authVersion");
+        if (email == null || email.isBlank() || !(userId instanceof Number id)
+            || !(authVersion instanceof Number version) || id.longValue() <= 0 || version.longValue() < 0) {
+            throw new IllegalArgumentException("JWT identity is invalid.");
+        }
+        return new TokenIdentity(id.longValue(), email, version.longValue());
+    }
+
+    public record TokenIdentity(Long userId, String email, long authVersion) {
     }
 
     private Claims parseClaims(String token) {

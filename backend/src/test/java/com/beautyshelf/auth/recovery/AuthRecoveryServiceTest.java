@@ -9,7 +9,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.beautyshelf.auth.email.EmailVerificationCode;
-import com.beautyshelf.auth.email.EmailVerificationException;
 import com.beautyshelf.auth.email.EmailVerificationPurpose;
 import com.beautyshelf.auth.email.EmailVerificationResponse;
 import com.beautyshelf.auth.email.EmailVerificationSendRequest;
@@ -81,20 +80,16 @@ public class AuthRecoveryServiceTest {
     }
 
     @Test
-    public void sendPasswordResetCodePreservesDedicatedEmailError() {
-        EmailVerificationException exception = new EmailVerificationException(
-            "PASSWORD_RESET_EMAIL_INVALID",
-            "입력한 이메일을 확인해주세요."
+    public void sendPasswordResetCodePreservesGenericResponse() {
+        EmailVerificationResponse response = new EmailVerificationResponse(
+            false, "입력한 이메일이 등록된 계정이면 인증번호를 보냈습니다."
         );
         when(emailVerificationService.sendPasswordResetCode(any(EmailVerificationSendRequest.class)))
-            .thenThrow(exception);
+            .thenReturn(response);
 
-        assertThatThrownBy(() -> authRecoveryService.sendPasswordResetCode(
+        assertThat(authRecoveryService.sendPasswordResetCode(
             new EmailVerificationSendRequest("missing@example.com")
-        ))
-            .isSameAs(exception)
-            .isInstanceOf(EmailVerificationException.class)
-            .hasMessage("입력한 이메일을 확인해주세요.");
+        )).isEqualTo(response);
     }
 
     @Test
@@ -104,6 +99,7 @@ public class AuthRecoveryServiceTest {
             "beauty@example.com",
             "code-hash",
             EmailVerificationPurpose.PASSWORD_RESET,
+            LocalDateTime.of(2026, 7, 3, 9, 0),
             LocalDateTime.of(2026, 7, 3, 9, 5)
         );
         when(emailVerificationService.verifyPasswordResetCode(any(EmailVerificationVerifyRequest.class))).thenReturn(code);
@@ -133,6 +129,7 @@ public class AuthRecoveryServiceTest {
         );
         when(passwordResetTokenRepository.findByTokenHash(TokenHashUtil.sha256(rawToken)))
             .thenReturn(Optional.of(resetToken));
+        when(userRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(user));
         when(passwordEncoder.matches("newPassword123!", user.getPassword())).thenReturn(false);
         when(passwordEncoder.encode("newPassword123!")).thenReturn("encoded-password");
 
@@ -142,6 +139,7 @@ public class AuthRecoveryServiceTest {
 
         assertThat(response.message()).contains("비밀번호가 변경");
         assertThat(user.getPassword()).isEqualTo("encoded-password");
+        assertThat(user.getAuthVersion()).isEqualTo(1L);
         assertThat(resetToken.isUsed()).isTrue();
         verify(emailVerificationService).markLatestPasswordResetVerificationUsed("beauty@example.com");
     }
@@ -184,6 +182,7 @@ public class AuthRecoveryServiceTest {
         );
         when(passwordResetTokenRepository.findByTokenHash(TokenHashUtil.sha256(rawToken)))
             .thenReturn(Optional.of(resetToken));
+        when(userRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(user));
         when(passwordEncoder.matches("newPassword123!", user.getPassword())).thenReturn(true);
 
         assertThatThrownBy(() -> authRecoveryService.confirmPasswordReset(
@@ -191,6 +190,7 @@ public class AuthRecoveryServiceTest {
         ))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessageContaining("이전과 다른");
+        assertThat(user.getAuthVersion()).isZero();
     }
 
     @Test
@@ -199,6 +199,7 @@ public class AuthRecoveryServiceTest {
             "kakao@example.com",
             "code-hash",
             EmailVerificationPurpose.PASSWORD_RESET,
+            LocalDateTime.of(2026, 7, 3, 9, 0),
             LocalDateTime.of(2026, 7, 3, 9, 5)
         );
         User kakaoUser = new User("kakao@example.com", "generated", "kakao", LoginType.KAKAO);

@@ -71,7 +71,11 @@ public class UserProfileService {
 
     @Transactional
     public void updatePassword(Long userId, UpdatePasswordRequest request) {
-        User user = getLocalPasswordUser(userId);
+        User user = userRepository.findByIdForUpdate(userId)
+            .orElseThrow(() -> new BadCredentialsException("Authenticated user was not found."));
+        if (user.getLoginType() != LoginType.LOCAL || !StringUtils.hasText(user.getPassword())) {
+            throw new IllegalArgumentException("Kakao accounts do not use a separate password.");
+        }
         verifyCurrentPassword(user, request.currentPassword());
 
         if (!request.newPassword().equals(request.newPasswordConfirm())) {

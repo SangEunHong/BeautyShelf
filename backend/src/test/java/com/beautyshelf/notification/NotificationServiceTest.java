@@ -67,10 +67,9 @@ public class NotificationServiceTest {
             .filter(notification -> notification.getNotificationType() == NotificationType.D_30)
             .findFirst()
             .orElseThrow();
-        assertThat(d30Notification.getTitle()).isEqualTo("\uAD8C\uC7A5 \uC0AC\uC6A9\uC77C\uAE4C\uC9C0 30\uC77C \uB0A8\uC558\uC5B4\uC694");
-        assertThat(d30Notification.getMessage()).isEqualTo(
-            "Test Product\uC758 \uAD8C\uC7A5 \uC0AC\uC6A9\uC77C\uC740 2026-07-30\uC785\uB2C8\uB2E4."
-        );
+        String expectedMessage = "Test Product\uC758 \uC720\uD1B5\uAE30\uD55C\uAE4C\uC9C0 30\uC77C \uB0A8\uC558\uC2B5\uB2C8\uB2E4.";
+        assertThat(d30Notification.getTitle()).isEqualTo(expectedMessage);
+        assertThat(d30Notification.getMessage()).isEqualTo(expectedMessage);
     }
 
     @Test
@@ -91,6 +90,23 @@ public class NotificationServiceTest {
         verify(notificationRepository, never()).saveAndFlush(any(Notification.class));
     }
 
+    @Test
+    public void generateNotificationsCreatesOpenedExpirationDecisionWithUnifiedMessage() {
+        LocalDate baseDate = LocalDate.of(2026, 6, 30);
+        ProductUnit unit = openedUnit(20L, baseDate.plusDays(30), baseDate.minusMonths(1).minusDays(1));
+        when(productUnitRepository.findByUsageStatusIn(anyList())).thenReturn(List.of(unit));
+
+        int createdCount = notificationService.generateNotifications(baseDate);
+
+        ArgumentCaptor<Notification> captor = ArgumentCaptor.forClass(Notification.class);
+        verify(notificationRepository).saveAndFlush(captor.capture());
+        Notification notification = captor.getValue();
+        assertThat(createdCount).isEqualTo(1);
+        assertThat(notification.getNotificationType()).isEqualTo(NotificationType.OPEN_AFTER_EXPIRY_DECISION);
+        assertThat(notification.getMessage()).isEqualTo("Test Product\uC758 \uAC1C\uBD09 \uD6C4 \uC0AC\uC6A9\uAE30\uD55C\uC774 \uC9C0\uB0AC\uC2B5\uB2C8\uB2E4. \uC801\uC6A9\uD560 \uAE30\uD55C\uC744 \uC120\uD0DD\uD574 \uC8FC\uC138\uC694.");
+        assertThat(notification.getTitle()).isEqualTo(notification.getMessage());
+    }
+
     private ProductUnit unit(Long id, LocalDate expirationDate) {
         User user = mock(User.class);
         Product product = mock(Product.class);
@@ -103,6 +119,22 @@ public class NotificationServiceTest {
         when(unit.getProduct()).thenReturn(product);
         when(unit.getExpirationDate()).thenReturn(expirationDate);
         when(unit.getOpenedDate()).thenReturn(null);
+
+        return unit;
+    }
+
+    private ProductUnit openedUnit(Long id, LocalDate expirationDate, LocalDate openedDate) {
+        User user = mock(User.class);
+        Product product = mock(Product.class);
+        ProductUnit unit = mock(ProductUnit.class);
+
+        when(product.getUser()).thenReturn(user);
+        when(product.getProductName()).thenReturn("Test Product");
+        when(product.getPeriodAfterOpeningMonths()).thenReturn(1);
+        when(unit.getId()).thenReturn(id);
+        when(unit.getProduct()).thenReturn(product);
+        when(unit.getExpirationDate()).thenReturn(expirationDate);
+        when(unit.getOpenedDate()).thenReturn(openedDate);
 
         return unit;
     }

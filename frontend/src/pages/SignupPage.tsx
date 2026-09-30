@@ -1,6 +1,9 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { getKakaoLoginUrl, sendSignupEmailVerification, signup, verifySignupEmailVerification } from '../api/authApi';
+import { clearKakaoOAuthState, saveKakaoOAuthState } from '../auth/kakaoOAuthState';
+import '../styles/public-auth.css';
+import { Button } from '../components/ui/Button';
 import { AuthLayout } from '../components/auth/AuthLayout';
 import { PasswordVisibilityIcon } from '../components/auth/PasswordVisibilityIcon';
 
@@ -242,20 +245,29 @@ export function SignupPage() {
     setErrorMessage('');
 
     try {
+      clearKakaoOAuthState();
       const response = await getKakaoLoginUrl();
+      saveKakaoOAuthState(response.state);
       window.location.href = response.authorizationUrl;
     } catch (error) {
+      try {
+        clearKakaoOAuthState();
+      } catch {
+        // Browser storage may be unavailable; login remains blocked.
+      }
       setErrorMessage(error instanceof Error ? error.message : '카카오 로그인 URL을 가져오지 못했습니다.');
     }
   }
 
   return (
+    <div className="public-auth public-auth--entry figma-shell">
     <AuthLayout
       eyebrow="Start your shelf"
       title="A cleaner shelf starts here."
       description="제품 등록부터 개별 보유 제품 기한 관리, 알림과 카카오톡 조회까지 한 흐름으로 이어집니다."
+      standalone
     >
-      <form className="auth-form auth-form--modern" noValidate onSubmit={handleSubmit}>
+      <form className="auth-form auth-form--modern auth-form--signup" noValidate onSubmit={handleSubmit}>
         <div className="auth-mode-switch" aria-label="로그인 회원가입 전환">
           <Link to="/login">로그인</Link>
           <Link className="is-active" to="/signup">
@@ -479,15 +491,18 @@ export function SignupPage() {
 
         {errorMessage && <p className="status error">{errorMessage}</p>}
 
-        <button disabled={submitting} type="submit">
+        <Button disabled={submitting} type="submit">
           {submitting ? '가입 중' : '회원가입'}
-        </button>
+        </Button>
 
-        <button className="kakao-login-button" onClick={handleKakaoLogin} type="button">
+        <div className="auth-divider"><span>또는</span></div>
+
+        <Button variant="kakao" className="kakao-login-button" onClick={handleKakaoLogin} type="button">
           카카오로 시작하기
-        </button>
+        </Button>
 
       </form>
     </AuthLayout>
+    </div>
   );
 }

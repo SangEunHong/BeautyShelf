@@ -22,6 +22,7 @@ public record ProductListResponse(
     ProductImageSourceType imageSourceType,
     String imageSourceUrl,
     String imageProductId,
+    Long featuredProductUnitId,
     long totalUnitCount,
     long unopenedUnitCount,
     LocalDate nearestRecommendedUseByDate,
@@ -48,11 +49,7 @@ public record ProductListResponse(
             .stream()
             .filter(unit -> unit.getUsageStatus() == UsageStatus.UNOPENED)
             .count();
-        Optional<ProductUnit> nearestUnit = product.getUnits()
-            .stream()
-            .filter(unit -> unit.getUsageStatus() == UsageStatus.UNOPENED
-                || unit.getUsageStatus() == UsageStatus.IN_USE)
-            .min(Comparator.comparing(unit -> ProductExpirationCalculator.calculate(unit).recommendedUseByDate()));
+        Optional<ProductUnit> nearestUnit = findDisplayUnit(product);
         Optional<ProductExpirationInfo> nearestExpiration = nearestUnit.map(ProductExpirationCalculator::calculate);
         long currentHeldCount = product.getUnits().stream()
             .filter(unit -> unit.getUsageStatus() == UsageStatus.UNOPENED || unit.getUsageStatus() == UsageStatus.IN_USE)
@@ -79,6 +76,7 @@ public record ProductListResponse(
             product.getImageSourceType(),
             product.getImageSourceUrl(),
             product.getImageProductId(),
+            product.getFeaturedProductUnitId(),
             totalUnitCount,
             unopenedUnitCount,
             nearestExpiration.map(ProductExpirationInfo::recommendedUseByDate).orElse(null),
@@ -98,5 +96,20 @@ public record ProductListResponse(
             product.getCreatedAt(),
             product.getUpdatedAt()
         );
+    }
+
+    private static Optional<ProductUnit> findDisplayUnit(Product product) {
+        Optional<ProductUnit> featuredUnit = product.getUnits().stream()
+            .filter(unit -> product.getFeaturedProductUnitId() != null
+                && product.getFeaturedProductUnitId().equals(unit.getId()))
+            .filter(unit -> unit.getUsageStatus() == UsageStatus.UNOPENED || unit.getUsageStatus() == UsageStatus.IN_USE)
+            .findFirst();
+        if (featuredUnit.isPresent()) {
+            return featuredUnit;
+        }
+        return product.getUnits()
+            .stream()
+            .filter(unit -> unit.getUsageStatus() == UsageStatus.UNOPENED || unit.getUsageStatus() == UsageStatus.IN_USE)
+            .min(Comparator.comparing(unit -> ProductExpirationCalculator.calculate(unit).recommendedUseByDate()));
     }
 }

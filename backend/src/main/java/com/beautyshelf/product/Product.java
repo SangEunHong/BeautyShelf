@@ -76,6 +76,9 @@ public class Product {
     @Column(name = "image_product_id", length = 100)
     private String imageProductId;
 
+    @Column(name = "featured_product_unit_id")
+    private Long featuredProductUnitId;
+
     @OneToMany(mappedBy = "product", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<ProductUnit> units = new ArrayList<>();
 
@@ -175,6 +178,10 @@ public class Product {
         return imageProductId;
     }
 
+    public Long getFeaturedProductUnitId() {
+        return featuredProductUnitId;
+    }
+
     public List<ProductUnit> getUnits() {
         return units;
     }
@@ -199,6 +206,19 @@ public class Product {
     public void removeUnit(ProductUnit unit) {
         units.remove(unit);
         unit.assignProduct(null);
+    }
+
+    public void selectFeaturedUnit(ProductUnit unit) {
+        if (unit == null || unit.getProduct() != this || unit.getId() == null) {
+            throw new IllegalArgumentException("The featured product unit must belong to this product.");
+        }
+        featuredProductUnitId = unit.getId();
+    }
+
+    public void clearFeaturedUnitIfMatches(Long unitId) {
+        if (unitId != null && unitId.equals(featuredProductUnitId)) {
+            featuredProductUnitId = null;
+        }
     }
 
     public void addAcquisitionEvent(AcquisitionEvent acquisitionEvent) {

@@ -139,7 +139,11 @@ function createCard(
   };
 }
 
-function getRepresentativeUnit(units: ProductUnit[]) {
+function getRepresentativeUnit(product: ProductDetail, units: ProductUnit[]) {
+  const featuredUnit = product.featuredProductUnitId === null
+    ? undefined
+    : units.find((unit) => unit.id === product.featuredProductUnitId);
+  if (featuredUnit) return featuredUnit;
   return [...units].sort(compareUnitDeadline)[0] ?? null;
 }
 
@@ -162,7 +166,7 @@ function createAllCard(product: ProductDetail) {
   const currentUnits = getCurrentOwnedUnits(product);
   const finishedCount = getUnitsByStatus(product, 'FINISHED').length;
   const discardedCount = getUnitsByStatus(product, 'DISCARDED').length;
-  const representativeUnit = getRepresentativeUnit(currentUnits);
+  const representativeUnit = getRepresentativeUnit(product, currentUnits);
   const badges = getCommonBadges(product, currentUnits.length);
   if (finishedCount > 0) badges.push({ label: `사용완료 ${finishedCount}`, tone: 'success' });
   if (discardedCount > 0) badges.push({ label: `폐기 ${discardedCount}`, tone: 'danger' });
@@ -188,7 +192,7 @@ function createStatusCard(
   const units = getUnitsByStatus(product, usageStatus);
   if (units.length === 0) return null;
   const currentUnits = getCurrentOwnedUnits(product);
-  const representativeUnit = getRepresentativeUnit(units);
+  const representativeUnit = getRepresentativeUnit(product, units);
   const badges = getCommonBadges(product, currentUnits.length);
   const imageLabel = usageStatus === 'UNOPENED' ? `미개봉 ${units.length}` : '사용중';
   const metrics = usageStatus === 'UNOPENED'
@@ -216,7 +220,7 @@ function createStatusCard(
 function createSampleCard(product: ProductDetail) {
   if (product.productType !== 'SAMPLE') return null;
   const currentUnits = getCurrentOwnedUnits(product);
-  const representativeUnit = getRepresentativeUnit(currentUnits) ?? getRepresentativeUnit(product.units);
+  const representativeUnit = getRepresentativeUnit(product, currentUnits) ?? getRepresentativeUnit(product, product.units);
   return createCard(
     product,
     representativeUnit,

@@ -40,8 +40,10 @@ class ProductExpirationCalculatorTest {
             UsageDeadlinePolicy.EXPIRATION_DATE
         );
 
-        assertThat(ProductExpirationCalculator.calculate(earlierExpiration, LocalDate.of(2026, 6, 1)).recommendedUseByDate())
-            .isEqualTo(LocalDate.of(2026, 6, 30));
+        ProductExpirationInfo earlierExpirationInfo = ProductExpirationCalculator.calculate(earlierExpiration, LocalDate.of(2026, 6, 1));
+
+        assertThat(earlierExpirationInfo.openedExpirationDate()).isEqualTo(LocalDate.of(2026, 6, 30));
+        assertThat(earlierExpirationInfo.recommendedUseByDate()).isEqualTo(LocalDate.of(2026, 6, 30));
         assertThat(ProductExpirationCalculator.calculate(selectedExpiration, LocalDate.of(2026, 6, 1)).recommendedUseByDate())
             .isEqualTo(LocalDate.of(2026, 12, 31));
     }

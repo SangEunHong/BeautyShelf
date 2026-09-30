@@ -8,12 +8,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.beautyshelf.category.Category;
 import com.beautyshelf.category.CategoryRepository;
-import com.beautyshelf.product.Product;
-import com.beautyshelf.product.ProductRepository;
+import com.beautyshelf.product.ProductCreateRequest;
 import com.beautyshelf.product.ProductService;
 import com.beautyshelf.product.ProductType;
 import com.beautyshelf.product.ProductUnit;
 import com.beautyshelf.product.ProductUnitRepository;
+import com.beautyshelf.product.ProductUnitRequest;
 import com.beautyshelf.product.UsageStatus;
 import com.beautyshelf.security.JwtTokenProvider;
 import com.beautyshelf.user.LoginType;
@@ -70,7 +70,6 @@ class NotificationMySqlIntegrationTest {
     @Autowired private NotificationService notificationService;
     @Autowired private NotificationRepository notificationRepository;
     @Autowired private ProductService productService;
-    @Autowired private ProductRepository productRepository;
     @Autowired private ProductUnitRepository productUnitRepository;
     @Autowired private UserRepository userRepository;
     @Autowired private UserNotificationSettingRepository notificationSettingRepository;
@@ -92,8 +91,8 @@ class NotificationMySqlIntegrationTest {
     void temporaryDatabaseHasAllMigrationsAndNotificationUniqueConstraint() {
         assertThat(jdbcTemplate.queryForObject("select database()", String.class))
             .startsWith("beautyshelf_notification_policy_integration_");
-        assertThat(flyway.info().applied()).hasSize(18);
-        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("18");
+        assertThat(flyway.info().applied()).hasSize(30);
+        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("30");
 
         Long uniqueColumns = jdbcTemplate.queryForObject("""
             select count(*) from information_schema.statistics
@@ -176,7 +175,8 @@ class NotificationMySqlIntegrationTest {
             .extracting(Notification::getNotificationType)
             .contains(NotificationType.D_7, NotificationType.OPEN_AFTER_EXPIRY_DECISION)
             .doesNotContain(NotificationType.D_30);
-        assertThat(unit.getUsageDeadlinePolicy().name()).isEqualTo("EXPIRATION_DATE");
+        assertThat(productUnitRepository.findById(unit.getId()).orElseThrow().getUsageDeadlinePolicy().name())
+            .isEqualTo("EXPIRATION_DATE");
     }
 
     @Test
@@ -200,9 +200,9 @@ class NotificationMySqlIntegrationTest {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.data.length()").value(1))
             .andExpect(jsonPath("$.data[0].id").value(ownerNotification.getId()))
-            .andExpect(jsonPath("$.data[0].title").value("\uAD8C\uC7A5 \uC0AC\uC6A9\uC77C\uAE4C\uC9C0 30\uC77C \uB0A8\uC558\uC5B4\uC694"))
+            .andExpect(jsonPath("$.data[0].title").value("Notification Brand Owner\uC758 \uC720\uD1B5\uAE30\uD55C\uAE4C\uC9C0 30\uC77C \uB0A8\uC558\uC2B5\uB2C8\uB2E4."))
             .andExpect(jsonPath("$.data[0].message").value(
-                "Owner\uC758 \uAD8C\uC7A5 \uC0AC\uC6A9\uC77C\uC740 2026-08-21\uC785\uB2C8\uB2E4."
+                "Notification Brand Owner\uC758 \uC720\uD1B5\uAE30\uD55C\uAE4C\uC9C0 30\uC77C \uB0A8\uC558\uC2B5\uB2C8\uB2E4."
             ));
         mockMvc.perform(patch("/api/notifications/" + otherNotification.getId() + "/read")
                 .header(HttpHeaders.AUTHORIZATION, bearer(owner)))
@@ -226,7 +226,8 @@ class NotificationMySqlIntegrationTest {
         User owner = saveUser("deletion-owner");
         User other = saveUser("deletion-other");
         ProductUnit ownerUnit = saveProduct(owner, "Owner", BASE_DATE.plusDays(30), UsageStatus.UNOPENED, null);
-        saveProduct(other, "Other", BASE_DATE.plusDays(30), UsageStatus.UNOPENED, null);
+        Long ownerProductId = ownerUnit.getProduct().getId();
+        ProductUnit otherUnit = saveProduct(other, "Other", BASE_DATE.plusDays(30), UsageStatus.UNOPENED, null);
         notificationService.generateNotificationsForUser(owner.getId(), BASE_DATE);
         notificationService.generateNotificationsForUser(other.getId(), BASE_DATE);
         entityManager.flush();
@@ -235,19 +236,38 @@ class NotificationMySqlIntegrationTest {
         productService.deleteProductUnit(owner.getId(), ownerUnit.getId());
         entityManager.flush();
         entityManager.clear();
+        assertThat(productUnitRepository.existsById(ownerUnit.getId())).isFalse();
+        assertCount("products", "id", ownerProductId, 1L);
         assertCount("notifications", "user_id", owner.getId(), 0L);
         assertCount("notifications", "user_id", other.getId(), 1L);
 
-        ProductUnit productDeletionUnit = saveProduct(
-            owner, "Product deletion", BASE_DATE.plusDays(30), UsageStatus.UNOPENED, null
+        var productDeletion = productService.createProduct(owner.getId(), new ProductCreateRequest(
+            ProductType.NORMAL, "Notification Brand", "Product deletion", null, category.getId(), 2, 12,
+            BigDecimal.TEN, null, null,
+            java.util.List.of(
+                new ProductUnitRequest(BASE_DATE.plusDays(30), UsageStatus.UNOPENED, null, null, null),
+                new ProductUnitRequest(BASE_DATE.plusDays(30), UsageStatus.UNOPENED, null, null, null)
+            )
+        ));
+        Long firstDeletionUnitId = productDeletion.units().get(0).id();
+        Long secondDeletionUnitId = productDeletion.units().get(1).id();
+        Long deletionEventId = jdbcTemplate.queryForObject(
+            "select acquisition_event_id from product_units where id = ?", Long.class, firstDeletionUnitId
         );
+        assertCount("product_units", "acquisition_event_id", deletionEventId, 2L);
         notificationService.generateNotificationsForUser(owner.getId(), BASE_DATE);
         entityManager.flush();
         entityManager.clear();
 
-        productService.deleteProduct(owner.getId(), productDeletionUnit.getProduct().getId());
+        productService.deleteProduct(owner.getId(), productDeletion.id());
         entityManager.flush();
         entityManager.clear();
+        assertCount("products", "id", productDeletion.id(), 0L);
+        assertCount("product_units", "id", firstDeletionUnitId, 0L);
+        assertCount("product_units", "id", secondDeletionUnitId, 0L);
+        assertCount("acquisition_events", "id", deletionEventId, 0L);
+        assertCount("products", "id", ownerProductId, 1L);
+        assertThat(productUnitRepository.existsById(otherUnit.getId())).isTrue();
         assertCount("notifications", "user_id", owner.getId(), 0L);
         assertCount("notifications", "user_id", other.getId(), 1L);
 
@@ -292,15 +312,14 @@ class NotificationMySqlIntegrationTest {
     }
 
     private ProductUnit saveProduct(User user, String name, LocalDate expirationDate, UsageStatus usageStatus, LocalDate openedDate) {
-        Product product = new Product(
-            user, category, ProductType.NORMAL, "Notification Brand", name, null, 12,
-            BigDecimal.TEN, null, null
-        );
         UsageStatus initialStatus = usageStatus == UsageStatus.FINISHED || usageStatus == UsageStatus.DISCARDED
             ? UsageStatus.UNOPENED : usageStatus;
-        ProductUnit unit = new ProductUnit(expirationDate, initialStatus, openedDate, null, null);
-        product.addUnit(unit);
-        productRepository.saveAndFlush(product);
+        var created = productService.createProduct(user.getId(), new ProductCreateRequest(
+            ProductType.NORMAL, "Notification Brand", name, null, category.getId(), 1, 12,
+            BigDecimal.TEN, null, null,
+            java.util.List.of(new ProductUnitRequest(expirationDate, initialStatus, openedDate, null, null))
+        ));
+        ProductUnit unit = productUnitRepository.findById(created.units().getFirst().id()).orElseThrow();
         if (usageStatus == UsageStatus.FINISHED) {
             unit.finish();
             productUnitRepository.saveAndFlush(unit);
@@ -319,7 +338,7 @@ class NotificationMySqlIntegrationTest {
     }
 
     private String bearer(User user) {
-        return "Bearer " + jwtTokenProvider.createToken(user.getId(), user.getEmail());
+        return "Bearer " + jwtTokenProvider.createToken(user.getId(), user.getEmail(), user.getAuthVersion());
     }
 
     private static String requiredEnvironment(String name) {

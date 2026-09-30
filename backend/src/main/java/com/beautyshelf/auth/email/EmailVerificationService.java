@@ -7,7 +7,9 @@ import com.beautyshelf.user.UserRepository;
 import com.beautyshelf.withdrawal.AccountRejoinCooldownService;
 import java.security.SecureRandom;
 import java.time.Clock;
+import java.time.ZoneId;
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -18,6 +20,7 @@ public class EmailVerificationService {
     private static final int CODE_BOUND = 1_000_000;
 
     private final EmailVerificationCodeRepository emailVerificationCodeRepository;
+    private final EmailVerificationCodeVerifier codeVerifier;
     private final UserRepository userRepository;
     private final EmailSender emailSender;
     private final AccountRejoinCooldownService cooldownService;
@@ -28,25 +31,59 @@ public class EmailVerificationService {
     private final int maxAttempts;
     private final long signupValidMinutes;
 
+    @org.springframework.beans.factory.annotation.Autowired
     public EmailVerificationService(
         EmailVerificationCodeRepository emailVerificationCodeRepository,
+        EmailVerificationCodeVerifier codeVerifier,
         UserRepository userRepository,
         EmailSender emailSender,
         AccountRejoinCooldownService cooldownService,
+        Clock clock,
         @Value("${app.email-verification.expiration-minutes:5}") long expirationMinutes,
         @Value("${app.email-verification.resend-seconds:60}") long resendSeconds,
         @Value("${app.email-verification.max-attempts:5}") int maxAttempts,
         @Value("${app.email-verification.signup-valid-minutes:30}") long signupValidMinutes
     ) {
         this.emailVerificationCodeRepository = emailVerificationCodeRepository;
+        this.codeVerifier = codeVerifier;
         this.userRepository = userRepository;
         this.emailSender = emailSender;
         this.cooldownService = cooldownService;
-        this.clock = Clock.systemDefaultZone();
+        this.clock = clock;
         this.expirationMinutes = expirationMinutes;
         this.resendSeconds = resendSeconds;
         this.maxAttempts = maxAttempts;
         this.signupValidMinutes = signupValidMinutes;
+    }
+
+    public EmailVerificationService(
+        EmailVerificationCodeRepository emailVerificationCodeRepository,
+        UserRepository userRepository,
+        EmailSender emailSender,
+        AccountRejoinCooldownService cooldownService,
+        Clock clock,
+        long expirationMinutes,
+        long resendSeconds,
+        int maxAttempts,
+        long signupValidMinutes
+    ) {
+        this(emailVerificationCodeRepository, new EmailVerificationCodeVerifier(emailVerificationCodeRepository),
+            userRepository, emailSender, cooldownService, clock, expirationMinutes, resendSeconds,
+            maxAttempts, signupValidMinutes);
+    }
+
+    public EmailVerificationService(
+        EmailVerificationCodeRepository emailVerificationCodeRepository,
+        UserRepository userRepository,
+        EmailSender emailSender,
+        AccountRejoinCooldownService cooldownService,
+        long expirationMinutes,
+        long resendSeconds,
+        int maxAttempts,
+        long signupValidMinutes
+    ) {
+        this(emailVerificationCodeRepository, userRepository, emailSender, cooldownService,
+            Clock.system(ZoneId.of("Asia/Seoul")), expirationMinutes, resendSeconds, maxAttempts, signupValidMinutes);
     }
 
     @Transactional
@@ -61,7 +98,7 @@ public class EmailVerificationService {
         boolean resendBlocked = emailVerificationCodeRepository.existsByEmailAndPurposeAndCreatedAtAfter(
             email,
             EmailVerificationPurpose.SIGNUP,
-            now.minusSeconds(resendSeconds)
+            resendNow().minusSeconds(resendSeconds)
         );
         if (resendBlocked) {
             throw new IllegalArgumentException("인증번호는 60초 후에 다시 요청할 수 있습니다.");
@@ -73,13 +110,13 @@ public class EmailVerificationService {
             email,
             TokenHashUtil.sha256(code),
             EmailVerificationPurpose.SIGNUP,
+            resendNow(),
             now.plusMinutes(expirationMinutes)
         ));
 
         return new EmailVerificationResponse(false, "인증번호를 보냈어요. 5분 안에 입력해주세요.");
     }
 
-    @Transactional
     public EmailVerificationResponse verifySignupCode(EmailVerificationVerifyRequest request) {
         verifyCode(request, EmailVerificationPurpose.SIGNUP);
         return new EmailVerificationResponse(true, "이메일 인증이 완료되었습니다.");
@@ -94,24 +131,21 @@ public class EmailVerificationService {
         String email = normalizeEmail(request.email());
         LocalDateTime now = now();
         User user = userRepository.findByEmail(email).orElse(null);
+        EmailVerificationResponse publicResponse = new EmailVerificationResponse(
+            false, "입력한 이메일이 등록된 계정이면 인증번호를 보냈습니다."
+        );
 
         if (!hasLocalPassword(user)) {
-            throw new EmailVerificationException(
-                "PASSWORD_RESET_EMAIL_INVALID",
-                "입력한 이메일을 확인해주세요."
-            );
+            return publicResponse;
         }
 
         boolean resendBlocked = emailVerificationCodeRepository.existsByEmailAndPurposeAndCreatedAtAfter(
             email,
             EmailVerificationPurpose.PASSWORD_RESET,
-            now.minusSeconds(resendSeconds)
+            resendNow().minusSeconds(resendSeconds)
         );
         if (resendBlocked) {
-            throw new EmailVerificationException(
-                "EMAIL_VERIFICATION_RESEND_TOO_SOON",
-                "잠시 후 다시 인증번호를 요청해주세요."
-            );
+            return publicResponse;
         }
 
         emailVerificationCodeRepository
@@ -124,15 +158,60 @@ public class EmailVerificationService {
             email,
             TokenHashUtil.sha256(code),
             EmailVerificationPurpose.PASSWORD_RESET,
+            resendNow(),
             now.plusMinutes(expirationMinutes)
         ));
 
-        return new EmailVerificationResponse(false, "입력한 이메일로 인증번호 발송을 요청했습니다.");
+        return publicResponse;
+    }
+
+    public EmailVerificationCode verifyPasswordResetCode(EmailVerificationVerifyRequest request) {
+        return verifyCode(request, EmailVerificationPurpose.PASSWORD_RESET);
     }
 
     @Transactional
-    public EmailVerificationCode verifyPasswordResetCode(EmailVerificationVerifyRequest request) {
-        return verifyCode(request, EmailVerificationPurpose.PASSWORD_RESET);
+    public Long sendAccountLinkCode(String email) {
+        String normalizedEmail = normalizeEmail(email);
+        LocalDateTime current = now();
+        if (emailVerificationCodeRepository.existsByEmailAndPurposeAndCreatedAtAfter(
+            normalizedEmail, EmailVerificationPurpose.ACCOUNT_LINK, resendNow().minusSeconds(resendSeconds)
+        )) {
+            throw new EmailVerificationException(
+                "EMAIL_VERIFICATION_RESEND_TOO_SOON", "잠시 후 다시 인증번호를 요청해주세요."
+            );
+        }
+
+        String code = createCode();
+        sendOrLogCode(normalizedEmail, code, "카카오 계정 연결 인증번호", "카카오 계정 연결 인증번호는 ");
+        return emailVerificationCodeRepository.save(new EmailVerificationCode(
+            normalizedEmail, TokenHashUtil.sha256(code), EmailVerificationPurpose.ACCOUNT_LINK, resendNow(),
+            current.plusMinutes(expirationMinutes)
+        )).getId();
+    }
+
+    public void verifyAccountLinkCode(String email, Long codeId, String code) {
+        EmailVerificationCodeVerifier.VerificationResult result = codeVerifier.verifyAccountLinkCode(
+            normalizeEmail(email), codeId, code.trim(), now(), maxAttempts
+        );
+        switch (result.status()) {
+            case VERIFIED -> { return; }
+            case INVALID -> throw new EmailVerificationException("ACCOUNT_LINK_CODE_INVALID", "인증번호가 올바르지 않습니다.");
+            case EXPIRED -> throw new EmailVerificationException("ACCOUNT_LINK_CODE_EXPIRED", "인증번호가 만료되었습니다. 다시 발급해주세요.");
+            case ATTEMPTS_EXCEEDED -> throw new EmailVerificationException(
+                "ACCOUNT_LINK_CODE_ATTEMPTS_EXCEEDED", "인증번호 확인 횟수를 초과했습니다. 인증번호를 다시 받아주세요."
+            );
+        }
+    }
+
+    @Transactional
+    public void consumeAccountLinkVerification(String email, Long codeId) {
+        EmailVerificationCode verificationCode = emailVerificationCodeRepository
+            .findByIdAndEmailAndPurpose(codeId, normalizeEmail(email), EmailVerificationPurpose.ACCOUNT_LINK)
+            .orElseThrow(() -> new IllegalArgumentException("계정 연결 인증을 다시 진행해주세요."));
+        if (!verificationCode.isVerified() || verificationCode.isUsed()) {
+            throw new IllegalArgumentException("계정 연결 인증을 다시 진행해주세요.");
+        }
+        verificationCode.markUsed(now());
     }
 
     @Transactional
@@ -144,7 +223,7 @@ public class EmailVerificationService {
             )
             .orElseThrow(() -> new IllegalArgumentException("이메일 인증을 완료해주세요."));
 
-        if (verificationCode.isExpired(now())) {
+        if (!verificationCode.isSignupValid(now())) {
             throw new IllegalArgumentException("인증번호가 만료되었습니다.");
         }
         return verificationCode;
@@ -171,56 +250,31 @@ public class EmailVerificationService {
     ) {
         String email = normalizeEmail(request.email());
         String code = request.code().trim();
-        EmailVerificationCode verificationCode = emailVerificationCodeRepository
-            .findFirstByEmailAndPurposeOrderByCreatedAtDesc(email, purpose)
-            .orElseThrow(() -> verificationException(
-                purpose,
-                "PASSWORD_RESET_CODE_INVALID",
-                "인증번호가 올바르지 않습니다."
-            ));
-
-        LocalDateTime now = now();
-        if (verificationCode.isUsed()) {
-            throw verificationException(
-                purpose,
-                "PASSWORD_RESET_CODE_INVALID",
-                "인증번호가 올바르지 않습니다."
+        EmailVerificationCodeVerifier.VerificationResult result = codeVerifier.verify(
+            email, code, purpose, now(), maxAttempts, signupValidMinutes
+        );
+        return switch (result.status()) {
+            case VERIFIED -> result.code();
+            case INVALID -> throw verificationException(
+                purpose, "인증번호가 올바르지 않습니다."
             );
-        }
-        if (verificationCode.isExpired(now)) {
-            throw verificationException(
-                purpose,
-                "PASSWORD_RESET_CODE_EXPIRED",
-                "인증번호가 만료되었습니다. 다시 발급해주세요."
+            case EXPIRED -> throw verificationException(
+                purpose, "인증번호가 만료되었습니다. 다시 발급해주세요."
             );
-        }
-        if (verificationCode.getAttemptCount() >= maxAttempts) {
-            throw verificationException(
-                purpose,
-                "PASSWORD_RESET_CODE_ATTEMPTS_EXCEEDED",
-                "인증번호 확인 횟수를 초과했습니다. 인증번호를 다시 받아주세요."
+            case ATTEMPTS_EXCEEDED -> throw verificationException(
+                purpose, "인증번호 확인 횟수를 초과했습니다. 인증번호를 다시 받아주세요."
             );
-        }
-        if (!verificationCode.getCodeHash().equals(TokenHashUtil.sha256(code))) {
-            verificationCode.incrementAttemptCount();
-            throw verificationException(
-                purpose,
-                "PASSWORD_RESET_CODE_INVALID",
-                "인증번호가 올바르지 않습니다."
-            );
-        }
-
-        verificationCode.markVerified(now, purpose == EmailVerificationPurpose.SIGNUP ? signupValidMinutes : 0);
-        return verificationCode;
+        };
     }
 
     private RuntimeException verificationException(
         EmailVerificationPurpose purpose,
-        String passwordResetCode,
         String message
     ) {
         if (purpose == EmailVerificationPurpose.PASSWORD_RESET) {
-            return new EmailVerificationException(passwordResetCode, message);
+            return new EmailVerificationException(
+                "PASSWORD_RESET_CODE_INVALID", "인증번호가 올바르지 않거나 만료되었습니다. 다시 발급해주세요."
+            );
         }
         return new IllegalArgumentException(message);
     }
@@ -251,5 +305,9 @@ public class EmailVerificationService {
 
     private LocalDateTime now() {
         return LocalDateTime.now(clock);
+    }
+
+    private LocalDateTime resendNow() {
+        return now().truncatedTo(ChronoUnit.SECONDS);
     }
 }

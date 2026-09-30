@@ -1,0 +1,30 @@
+.figma-shell .admin-users-page { gap: 18px; }
+.figma-shell .admin-users-toolbar { display:flex; align-items:center; gap:14px; }
+.figma-shell .admin-users-toolbar form { display:flex; align-items:center; gap:10px; flex:1; min-width:0; }
+.figma-shell .admin-users-toolbar .admin-search-field { max-width:360px; }
+.figma-shell .admin-users-toolbar .admin-search-field input { min-height:42px; }
+.figma-shell .admin-users-filter__selects { display:flex; align-items:center; gap:8px; }
+.figma-shell .admin-users-filter__selects > .custom-select { min-width:150px; }
+.figma-shell .admin-users-toolbar__count { margin-left:auto; color:var(--ui-muted); white-space:nowrap; }
+.figma-shell .admin-users-table-wrap { overflow:hidden; padding:0; }
+.figma-shell .admin-users-table { background:var(--ui-surface); }
+.figma-shell .admin-users-table__head,.figma-shell .admin-users-table__row { grid-template-columns:minmax(220px,1.8fr) 110px 80px 90px 52px; }
+.figma-shell .admin-users-table__head { background:var(--ui-bg); color:var(--ui-muted); }
+.figma-shell .admin-users-table__row { min-height:72px; color:var(--ui-text); }
+.figma-shell .admin-users-table__row:hover { background:var(--ui-bg); }
+.figma-shell .admin-users-table__row small,.figma-shell .admin-users-table__row time { color:var(--ui-muted); }
+.figma-shell .admin-user-identity__meta { font-size:11px; }
+.figma-shell .admin-users-table__icon-button { display:grid; place-items:center; width:36px; height:36px; min-height:36px; padding:8px; border:1px solid var(--ui-border); border-radius:10px; background:transparent; color:var(--ui-muted); box-shadow:none; }
+.figma-shell .admin-users-table__icon-button:hover { background:var(--ui-primary-soft); border-color:var(--ui-primary); color:var(--ui-primary); transform:none; }
+.figma-shell .admin-users-table__icon-button .app-icon { width:16px; height:16px; }
+.figma-shell .admin-pagination { margin-top:2px; }
+@media (max-width:1023px) {
+  .figma-shell .admin-users-toolbar { align-items:stretch; flex-wrap:wrap; }
+  .figma-shell .admin-users-toolbar form { flex-basis:100%; }
+  .figma-shell .admin-users-filter__selects { flex:1; flex-wrap:wrap; }
+}
+@media (max-width:639px) {
+  .figma-shell .admin-users-toolbar form { flex-basis:100%; }
+  .figma-shell .admin-users-toolbar .admin-search-field { max-width:none; }
+  .figma-shell .admin-users-filter__selects { width:100%; }
+}

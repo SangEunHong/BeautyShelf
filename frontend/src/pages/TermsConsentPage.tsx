@@ -2,6 +2,8 @@ import { FormEvent, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { agreeTerms } from '../api/authApi';
 import { updateSavedUser } from '../auth/authStore';
+import '../styles/public-auth.css';
+import { Button } from '../components/ui/Button';
 import { AuthLayout } from '../components/auth/AuthLayout';
 
 type LocationState = {
@@ -58,6 +60,7 @@ export function TermsConsentPage() {
   }
 
   return (
+    <div className="public-auth public-auth--support figma-shell">
     <AuthLayout
       eyebrow="BeautyShelf terms"
       title="True to your beauty routine."
@@ -154,10 +157,11 @@ export function TermsConsentPage() {
           {errorMessage && <span className="auth-field-error">{errorMessage}</span>}
         </section>
 
-        <button disabled={submitting} type="submit">
+        <Button disabled={submitting} type="submit">
           {submitting ? '처리 중' : '동의하고 계속하기'}
-        </button>
+        </Button>
       </form>
     </AuthLayout>
+    </div>
   );
 }

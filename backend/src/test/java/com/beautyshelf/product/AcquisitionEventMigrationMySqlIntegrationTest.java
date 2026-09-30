@@ -71,7 +71,7 @@ class AcquisitionEventMigrationMySqlIntegrationTest {
 
         try (Connection connection = DriverManager.getConnection(databaseUrl, username, password);
              Statement statement = connection.createStatement()) {
-            assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("21");
+            assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("30");
             assertThat(singleLong(statement, "select count(*) from product_units where acquisition_event_id is null")).isZero();
             assertThat(singleLong(statement, "select count(*) from acquisition_events where event_type = 'LEGACY'")).isEqualTo(1);
             assertThat(singleLong(statement, "select count(distinct acquisition_event_id) from product_units")).isEqualTo(1);

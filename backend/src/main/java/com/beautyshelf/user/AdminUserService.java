@@ -1,5 +1,6 @@
 package com.beautyshelf.user;
 
+import com.beautyshelf.audit.AdminAuditLogService;
 import com.beautyshelf.chatbot.KakaoChatbotUserRepository;
 import com.beautyshelf.common.api.AdminPageResponse;
 import com.beautyshelf.common.api.IdCountProjection;
@@ -21,6 +22,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
@@ -43,19 +45,28 @@ public class AdminUserService {
     private final ProductUnitRepository productUnitRepository;
     private final KakaoChatbotUserRepository chatbotUserRepository;
     private final SocialAccountRepository socialAccountRepository;
+    private final AdminAuditLogService auditLogService;
 
+    @Autowired
     public AdminUserService(
         UserRepository userRepository,
         ProductRepository productRepository,
         ProductUnitRepository productUnitRepository,
         KakaoChatbotUserRepository chatbotUserRepository,
-        SocialAccountRepository socialAccountRepository
+        SocialAccountRepository socialAccountRepository,
+        AdminAuditLogService auditLogService
     ) {
         this.userRepository = userRepository;
         this.productRepository = productRepository;
         this.productUnitRepository = productUnitRepository;
         this.chatbotUserRepository = chatbotUserRepository;
         this.socialAccountRepository = socialAccountRepository;
+        this.auditLogService = auditLogService;
+    }
+
+    public AdminUserService(UserRepository userRepository, ProductRepository productRepository, ProductUnitRepository productUnitRepository,
+                            KakaoChatbotUserRepository chatbotUserRepository, SocialAccountRepository socialAccountRepository) {
+        this(userRepository, productRepository, productUnitRepository, chatbotUserRepository, socialAccountRepository, null);
     }
 
     @Transactional(readOnly = true)
@@ -146,6 +157,7 @@ public class AdminUserService {
         if (user.getStatus() == requestedStatus) {
             return AdminUserStatusResponse.from(user);
         }
+        UserStatus previousStatus = user.getStatus();
 
         if (requestedStatus == UserStatus.SUSPENDED) {
             String reason = normalizeSuspendReason(request.reason());
@@ -156,6 +168,13 @@ public class AdminUserService {
             throw invalidUserStatus();
         }
 
+        if (auditLogService != null) {
+            userRepository.findById(authenticatedAdminId).ifPresent(admin -> auditLogService.record(
+                admin.getNickname(), admin.getEmail(), "MEMBER",
+                requestedStatus == UserStatus.SUSPENDED ? "회원 이용정지" : "이용정지 해제",
+                user.getEmail(), "상태 변경: " + previousStatus.name() + " → " + requestedStatus.name()
+            ));
+        }
         return AdminUserStatusResponse.from(user);
     }
 

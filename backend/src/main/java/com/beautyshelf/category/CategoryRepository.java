@@ -15,6 +15,10 @@ public interface CategoryRepository extends JpaRepository<Category, Long> {
 
     long countByActiveTrue();
 
+    long countByName(String name);
+
+    long countByActiveTrueAndName(String name);
+
     List<Category> findAllByOrderByDisplayOrderAscIdAsc();
 
     List<Category> findAllByParentIdOrderByDisplayOrderAscIdAsc(Long parentId);

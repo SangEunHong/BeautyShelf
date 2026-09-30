@@ -3,8 +3,10 @@ package com.beautyshelf.auth;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.when;
 
 import com.beautyshelf.auth.email.EmailVerificationCode;
@@ -81,13 +83,25 @@ class AuthServiceTest {
         User user = user(1L);
         when(userRepository.findByEmail("user@example.com")).thenReturn(Optional.of(user));
         when(passwordEncoder.matches("password!", "encoded")).thenReturn(true);
-        when(jwtTokenProvider.createToken(1L, "user@example.com")).thenReturn("token");
+        when(jwtTokenProvider.createToken(1L, "user@example.com", 0L)).thenReturn("token");
 
         LoginResponse response = authService.login(new LoginRequest("user@example.com", "password!"));
 
         assertThat(response.accessToken()).isEqualTo("token");
         assertThat(response.user().role()).isEqualTo(UserRole.USER);
         assertThat(response.user().status()).isEqualTo(UserStatus.ACTIVE);
+    }
+
+    @Test
+    void unknownEmailStillPerformsPasswordComparisonBeforeGenericFailure() {
+        when(userRepository.findByEmail("missing@example.com")).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> authService.login(new LoginRequest("missing@example.com", "password!")))
+            .isInstanceOf(org.springframework.security.authentication.BadCredentialsException.class)
+            .hasMessage("Invalid email or password.");
+        verify(passwordEncoder).matches(org.mockito.ArgumentMatchers.eq("password!"),
+            org.mockito.ArgumentMatchers.nullable(String.class));
+        verify(jwtTokenProvider, never()).createToken(any(), any(), anyLong());
     }
 
     @Test
@@ -116,6 +130,31 @@ class AuthServiceTest {
                 assertThat(exception.getCode()).isEqualTo("ACCOUNT_WITHDRAWN");
                 assertThat(exception.getMessage()).isEqualTo("탈퇴한 계정입니다.");
             });
+    }
+
+    @Test
+    void logoutIncrementsVersionAndNewLoginUsesIt() {
+        User user = user(1L);
+        when(userRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(user));
+        when(userRepository.findByEmail("user@example.com")).thenReturn(Optional.of(user));
+        when(passwordEncoder.matches("password!", "encoded")).thenReturn(true);
+
+        authService.logout(1L);
+        authService.login(new LoginRequest("user@example.com", "password!"));
+
+        assertThat(user.getAuthVersion()).isEqualTo(1L);
+        verify(jwtTokenProvider).createToken(1L, "user@example.com", 1L);
+    }
+
+    @Test
+    void repeatedLogoutTransitionsHaveDistinctVersions() {
+        User user = user(1L);
+        when(userRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(user));
+
+        authService.logout(1L);
+        authService.logout(1L);
+
+        assertThat(user.getAuthVersion()).isEqualTo(2L);
     }
 
     private User user(Long id) {

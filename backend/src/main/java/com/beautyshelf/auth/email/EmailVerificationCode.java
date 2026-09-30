@@ -7,7 +7,6 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
-import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 import java.time.LocalDateTime;
 
@@ -56,15 +55,21 @@ public class EmailVerificationCode {
     protected EmailVerificationCode() {
     }
 
+    public Long getId() {
+        return id;
+    }
+
     public EmailVerificationCode(
         String email,
         String codeHash,
         EmailVerificationPurpose purpose,
+        LocalDateTime createdAt,
         LocalDateTime expiresAt
     ) {
         this.email = email;
         this.codeHash = codeHash;
         this.purpose = purpose;
+        this.createdAt = createdAt;
         this.expiresAt = expiresAt;
     }
 
@@ -82,6 +87,10 @@ public class EmailVerificationCode {
 
     public int getAttemptCount() {
         return attemptCount;
+    }
+
+    public LocalDateTime getCreatedAt() {
+        return createdAt;
     }
 
     public boolean isVerified() {
@@ -121,8 +130,4 @@ public class EmailVerificationCode {
         usedAt = now;
     }
 
-    @PrePersist
-    void onCreate() {
-        createdAt = LocalDateTime.now();
-    }
 }

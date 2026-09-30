@@ -1,6 +1,7 @@
 package com.beautyshelf.withdrawal;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -98,6 +99,31 @@ class WithdrawalServiceTest {
         service.withdraw(1L, new WithdrawalRequest(null, "탈퇴합니다"));
         verify(passwordEncoder, never()).matches(any(), any());
         verify(userRepository).delete(user);
+    }
+
+    @Test
+    void preflightReturnsKakaoIdStoredOnSocialAccountWithoutDeletingUser() {
+        User user = user(1L, LoginType.KAKAO);
+        SocialAccount kakao = new SocialAccount(user, SocialProvider.KAKAO, "123456789", "person@example.com");
+        when(userRepository.findById(1L)).thenReturn(Optional.of(user));
+        when(socialAccountRepository.findAllByUserId(1L)).thenReturn(List.of(kakao));
+
+        assertThat(service.kakaoProviderIdForWithdrawal(1L, new WithdrawalRequest(null, "탈퇴합니다")))
+            .contains("123456789");
+
+        verify(userRepository, never()).delete(any());
+    }
+
+    @Test
+    void preflightRejectsWrongPasswordBeforeKakaoUnlink() {
+        User user = user(1L, LoginType.LOCAL);
+        SocialAccount kakao = new SocialAccount(user, SocialProvider.KAKAO, "123456789", "person@example.com");
+        when(userRepository.findById(1L)).thenReturn(Optional.of(user));
+        when(socialAccountRepository.findAllByUserId(1L)).thenReturn(List.of(kakao));
+
+        assertThatThrownBy(() -> service.kakaoProviderIdForWithdrawal(1L, new WithdrawalRequest("wrong", "탈퇴합니다")))
+            .isInstanceOf(WithdrawalPasswordMismatchException.class);
+        verify(userRepository, never()).delete(any());
     }
 
     @Test

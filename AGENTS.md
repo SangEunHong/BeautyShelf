@@ -4,18 +4,19 @@
 
 ## 1. 작업 시작 절차
 
-항상 다음 순서로 현재 위치와 작업 트리를 확인합니다.
+- 작업과 관련된 변경 파일만 필요한 범위에서 `git diff -- <파일>`로 확인합니다.
+- 작업 시작 시 저장소 전체 `git diff`를 무조건 출력하지 않습니다.
 
 ```powershell
 Get-Location
 git rev-parse --show-toplevel
 git branch --show-current
-git status
-git diff
-git diff --cached
+git status --short
+git diff --stat
+git diff --cached --stat
 ```
 
-- 저장소 루트가 `C:\projects\BeautyShelf`가 아니면 파일을 수정하지 않습니다.
+- 저장소 루트가 `C:\Users\user\Documents\BeautyShelf`가 아니면 파일을 수정하지 않습니다.
 - 현재 작업 트리는 미커밋 변경을 포함할 수 있습니다. 사용자가 만든 변경을 되돌리거나 덮어쓰지 않습니다.
 - 변경된 파일을 먼저 읽고 기존 구현과 함께 작업합니다.
 - 추정한 클래스, 필드, endpoint, 환경변수를 새로 만들지 않습니다. 실제 코드의 이름과 구조를 재사용합니다.
@@ -50,7 +51,7 @@ BeautyShelf/
 │  │  ├─ statistics/     # 사용 결과와 재구매 제품 통계
 │  │  ├─ user/           # 프로필과 관리자 회원 관리
 │  │  └─ withdrawal/     # 탈퇴와 재가입 유예
-│  ├─ src/main/resources/db/migration/ # Flyway V1~V22
+│  ├─ src/main/resources/db/migration/ # Flyway migrations
 │  ├─ src/test/java/
 │  └─ config/application-secret.yml.example
 ├─ frontend/
@@ -111,7 +112,7 @@ BeautyShelf/
 - 회원가입 허용시간은 인증 완료 후 기본 30분이며 `EMAIL_VERIFICATION_SIGNUP_VALID_MINUTES`로 설정합니다.
 - `SIGNUP`과 `PASSWORD_RESET` 목적을 섞지 않습니다.
 - 메일 발송 실패 후 유효한 code 또는 token이 남지 않도록 transaction과 정리 순서를 유지합니다.
-- 현재 `getValidSignupVerification`이 code `expiresAt`을 다시 검사하는 문제가 남아 있습니다. 관련 작업 전 `docs/PROJECT_STATUS.md`의 알려진 문제를 확인합니다.
+
 
 ### 제품 이미지 검색
 
@@ -120,7 +121,6 @@ BeautyShelf/
 - 블로그, 카페, 뉴스, 커뮤니티, 연예·화보·편집 매체 차단은 모든 선택 단계에서 유지합니다.
 - localhost, 사설 IP, metadata 주소, 비이미지 Content-Type과 접근 불가능한 URL을 허용하지 않습니다.
 - 낮은 품질 후보로 3개를 강제로 채우지 않습니다.
-- 현재 작업 트리의 STRICT/BALANCED/RECOVERY, 페이지 확장, thumbnail fallback, 기존 이미지 재사용 변경을 덮어쓰지 않습니다.
 - 외부 API를 테스트할 때 실제 Kakao 호출을 자동으로 실행하지 않습니다. mock client와 verifier를 사용합니다.
 
 ## 5. Backend 작업 규칙
@@ -146,7 +146,6 @@ BeautyShelf/
 - 기존 공통 `EmptyState`, Button, Card와 스타일을 우선 재사용합니다.
 - 새 UI 라이브러리를 임의로 설치하지 않습니다.
 - 모바일에서 가로 overflow, 세로 글자, hover 고정과 text overlap이 생기지 않게 확인합니다.
-- 기존 `NotificationContext.tsx:97` Fast Refresh 경고 1건은 새 오류와 구분합니다.
 - `package.json`에는 Frontend test script가 없습니다. 존재하지 않는 테스트 명령을 문서화하지 않습니다.
 
 ## 7. 보안과 금지 파일
@@ -171,14 +170,15 @@ BeautyShelf/
 - 기존 변경을 `git checkout --`, `git restore`, `git reset --hard`로 되돌리지 않습니다.
 - staged 변경과 unstaged 변경을 구분합니다.
 - commit 요청을 받으면 비밀정보와 백업 파일을 먼저 검사하고 test/build 실패 시 push하지 않습니다.
-- 현재 작업 상태와 최근 커밋은 `docs/PROJECT_STATUS.md`를 갱신합니다.
+- `docs/PROJECT_STATUS.md`는 주요 기능 완료, 구조 변경, 알려진 문제 변경, 인수인계가 필요한 시점에만 갱신합니다.
+- 단순 스타일 수정이나 소규모 버그 수정만으로는 불필요하게 갱신하지 않습니다.
 
 ## 9. 실행과 검증
 
 ### Backend
 
 ```powershell
-cd C:\projects\BeautyShelf\backend
+cd C:\Users\user\Documents\BeautyShelf\backend
 .\gradlew.bat test
 .\gradlew.bat build
 ```
@@ -186,14 +186,14 @@ cd C:\projects\BeautyShelf\backend
 로컬 실행:
 
 ```powershell
-cd C:\projects\BeautyShelf\backend
+cd C:\Users\user\Documents\BeautyShelf\backend
 .\gradlew.bat bootRun
 ```
 
 ### Frontend
 
 ```powershell
-cd C:\projects\BeautyShelf\frontend
+cd C:\Users\user\Documents\BeautyShelf\frontend
 npm.cmd run lint
 $env:VITE_API_BASE_URL='https://api.example.com'
 npm.cmd run build
@@ -202,15 +202,15 @@ npm.cmd run build
 로컬 실행:
 
 ```powershell
-cd C:\projects\BeautyShelf\frontend
-npm ci
-npm run dev
+cd C:\Users\user\Documents\BeautyShelf\frontend
+npm.cmd run dev
 ```
+- `node_modules`가 없거나 dependency/lockfile이 변경된 경우에만 `npm ci`를 실행합니다.
 
 ### Repository
 
 ```powershell
-cd C:\projects\BeautyShelf
+cd C:\Users\user\Documents\BeautyShelf
 git diff --check
 git status --short
 ```
@@ -231,4 +231,20 @@ git status --short
 - DB, 외부 서비스와 Git commit/push 변경 여부
 - 남은 확인 사항
 
-새 작업을 시작할 때는 먼저 `docs/PROJECT_STATUS.md`의 **다음 작업 순서**를 확인합니다.
+
+## 사용자 커뮤니케이션 언어
+
+- 사용자에게 표시되는 모든 설명과 진행 보고는 한국어로 작성한다.
+- 명령 실행 권한 또는 sandbox 외부 실행 권한을 요청할 때의 사유도 반드시 한국어로 작성한다.
+- 오류 메시지, 파일명, 명령어, API 이름 등 원문 유지가 필요한 기술 식별자만 영어를 그대로 사용한다.
+- 권한 요청 사유는 짧고 명확하게 설명한다.
+- Codex가 직접 작성하는 권한 요청 사유, 실행 전 확인 문구, 완료 보고도 한국어를 기본으로 합니다.
+
+### 디자인 레퍼런스 작업
+
+- 사용자가 Figma, 스크린샷 또는 design-reference를 제공한 경우 이를 최우선 시각 기준으로 사용합니다.
+- "비슷한 느낌"으로 임의 재해석하지 않고, 사용자가 동일한 구현을 요청하면 배치·폭·간격·타이포·색상·상태 UI를 최대한 동일하게 맞춥니다.
+- 기존 기능/API/state 동작은 디자인 변경 때문에 임의로 제거하거나 변경하지 않습니다.
+- 브라우저에서 실제 viewport를 확인할 수 있을 때는 렌더링 결과를 레퍼런스와 비교한 뒤 완료합니다.
+- 실제 시각 검증을 수행하지 못했다면 완료 보고에서 검증했다고 표현하지 않고 `시각 검증 미완료`라고 명시합니다.
+- Figma 예시 데이터, 임시 숫자, 존재하지 않는 backend code를 실제 데이터처럼 하드코딩하지 않습니다.

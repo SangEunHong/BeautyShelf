@@ -51,7 +51,12 @@ export type LoginResponse = {
 
 export type KakaoLoginUrlResponse = {
   authorizationUrl: string;
+  state: string;
 };
+
+export type KakaoCallbackResponse =
+  | { status: 'AUTHENTICATED'; login: LoginResponse; linkAttemptToken: null; maskedEmail: null }
+  | { status: 'ACCOUNT_LINK_REQUIRED'; login: null; linkAttemptToken: string; maskedEmail: string };
 
 export type KakaoStatusResponse = {
   linked: boolean;
@@ -78,6 +83,13 @@ export function login(request: LoginRequest) {
   return postPublicApi<LoginResponse, LoginRequest>('/api/auth/login', request);
 }
 
+export function revokeSession(signal: AbortSignal) {
+  return postApi<void, Record<string, never>>('/api/auth/logout', {}, {
+    skipUnauthorizedRedirect: true,
+    signal,
+  });
+}
+
 export function getMe() {
   return getApi<AuthUser>('/api/auth/me');
 }
@@ -91,7 +103,25 @@ export function getKakaoLoginUrl() {
 }
 
 export function kakaoCallback(code: string) {
-  return getApi<LoginResponse>(`/api/auth/kakao/callback?code=${encodeURIComponent(code)}`);
+  return getApi<KakaoCallbackResponse>(`/api/auth/kakao/callback?code=${encodeURIComponent(code)}`);
+}
+
+export function sendKakaoAccountLinkCode(linkAttemptToken: string) {
+  return postPublicApi<EmailVerificationResponse, { linkAttemptToken: string }>(
+    '/api/auth/kakao/account-link/code/send', { linkAttemptToken },
+  );
+}
+
+export function verifyKakaoAccountLinkCode(linkAttemptToken: string, code: string) {
+  return postPublicApi<EmailVerificationResponse, { linkAttemptToken: string; code: string }>(
+    '/api/auth/kakao/account-link/code/verify', { linkAttemptToken, code },
+  );
+}
+
+export function completeKakaoAccountLink(linkAttemptToken: string) {
+  return postPublicApi<LoginResponse, { linkAttemptToken: string }>(
+    '/api/auth/kakao/account-link/complete', { linkAttemptToken },
+  );
 }
 
 export function linkKakao(code: string) {

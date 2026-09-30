@@ -3,6 +3,8 @@ package com.beautyshelf.auth.kakao;
 public record KakaoUserInfo(
     String providerUserId,
     String email,
-    String nickname
+    String nickname,
+    boolean emailValid,
+    boolean emailVerified
 ) {
 }

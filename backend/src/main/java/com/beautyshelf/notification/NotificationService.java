@@ -12,11 +12,13 @@ import com.beautyshelf.user.UserNotificationSettingRepository;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -26,9 +28,25 @@ public class NotificationService {
     private static final Logger log = LoggerFactory.getLogger(NotificationService.class);
 
     private final NotificationRepository notificationRepository;
+    private final NotificationDeliveryLogRepository deliveryLogRepository;
     private final ProductUnitRepository productUnitRepository;
     private final UserNotificationSettingRepository notificationSettingRepository;
     private final Clock clock;
+
+    @Autowired
+    public NotificationService(
+        NotificationRepository notificationRepository,
+        NotificationDeliveryLogRepository deliveryLogRepository,
+        ProductUnitRepository productUnitRepository,
+        UserNotificationSettingRepository notificationSettingRepository,
+        Clock clock
+    ) {
+        this.notificationRepository = notificationRepository;
+        this.deliveryLogRepository = deliveryLogRepository;
+        this.productUnitRepository = productUnitRepository;
+        this.notificationSettingRepository = notificationSettingRepository;
+        this.clock = clock;
+    }
 
     public NotificationService(
         NotificationRepository notificationRepository,
@@ -36,10 +54,7 @@ public class NotificationService {
         UserNotificationSettingRepository notificationSettingRepository,
         Clock clock
     ) {
-        this.notificationRepository = notificationRepository;
-        this.productUnitRepository = productUnitRepository;
-        this.notificationSettingRepository = notificationSettingRepository;
-        this.clock = clock;
+        this(notificationRepository, null, productUnitRepository, notificationSettingRepository, clock);
     }
 
     @Transactional(readOnly = true)
@@ -76,11 +91,11 @@ public class NotificationService {
         for (ProductUnit unit : units) {
             try {
                 ProductExpirationInfo expirationInfo = ProductExpirationCalculator.calculate(unit, baseDate);
-                Optional<NotificationType> notificationType = resolveNotificationType(unit, expirationInfo);
+                Optional<NotificationType> notificationType = resolveNotificationType(unit, expirationInfo, baseDate);
                 if (notificationType.isEmpty() || !isNotificationEnabled(unit, notificationType.get())) {
                     continue;
                 }
-                if (createIfNotExists(unit, notificationType.get(), expirationInfo.recommendedUseByDate())) {
+                if (createIfNotExists(unit, notificationType.get(), expirationInfo, baseDate)) {
                     createdCount++;
                 }
             } catch (RuntimeException exception) {
@@ -142,6 +157,8 @@ public class NotificationService {
                 throw new IllegalStateException("This product unit cannot switch to its expiration date.");
             }
             unit.useUntilExpiration();
+        } else {
+            unit.useRecommendedDate();
         }
 
         notification.recordUsageDeadlineDecision(policy == UsageDeadlinePolicy.EXPIRATION_DATE
@@ -150,38 +167,63 @@ public class NotificationService {
         return toResponse(notification, LocalDate.now(clock));
     }
 
-    private boolean createIfNotExists(ProductUnit unit, NotificationType notificationType, LocalDate targetDate) {
+    private boolean createIfNotExists(
+        ProductUnit unit,
+        NotificationType notificationType,
+        ProductExpirationInfo expirationInfo,
+        LocalDate baseDate
+    ) {
+        LocalDate targetDate = expirationInfo.recommendedUseByDate();
         if (notificationRepository.existsByProductUnitIdAndNotificationTypeAndTargetDate(
             unit.getId(), notificationType, targetDate
         )) {
             return false;
         }
         try {
-            notificationRepository.saveAndFlush(new Notification(
+            String message = message(unit, notificationType, expirationInfo, baseDate);
+            Notification notification = notificationRepository.saveAndFlush(new Notification(
                 unit.getProduct().getUser(),
                 unit.getProduct(),
                 unit,
                 notificationType,
                 targetDate,
-                title(notificationType),
-                message(unit, notificationType, targetDate)
+                message,
+                message
             ));
+            if (deliveryLogRepository != null) {
+                LocalDateTime deliveredAt = LocalDateTime.now(clock);
+                NotificationDeliveryLog deliveryLog = new NotificationDeliveryLog(
+                    unit.getProduct().getUser(), unit.getProduct(), unit, notificationType,
+                    NotificationDeliveryChannel.IN_APP, deliveredAt
+                );
+                deliveryLog.markSuccess(deliveredAt);
+                deliveryLogRepository.save(deliveryLog);
+            }
             return true;
         } catch (DataIntegrityViolationException exception) {
             return false;
         }
     }
 
-    private Optional<NotificationType> resolveNotificationType(ProductUnit unit, ProductExpirationInfo expirationInfo) {
+    private Optional<NotificationType> resolveNotificationType(
+        ProductUnit unit,
+        ProductExpirationInfo expirationInfo,
+        LocalDate baseDate
+    ) {
+        if (isExpirationDatePast(unit, baseDate)) {
+            return Optional.of(NotificationType.EXPIRED);
+        }
+        if (expirationInfo.dDay() < 0) {
+            return Optional.of(isOpenAfterExpiryDecision(unit, expirationInfo)
+                ? NotificationType.OPEN_AFTER_EXPIRY_DECISION
+                : NotificationType.EXPIRED);
+        }
         return switch ((int) expirationInfo.dDay()) {
             case 90 -> Optional.of(NotificationType.D_90);
             case 60 -> Optional.of(NotificationType.D_60);
             case 30 -> Optional.of(NotificationType.D_30);
             case 7 -> Optional.of(NotificationType.D_7);
             case 0 -> Optional.of(NotificationType.D_DAY);
-            case -1 -> Optional.of(isOpenAfterExpiryDecision(unit, expirationInfo)
-                ? NotificationType.OPEN_AFTER_EXPIRY_DECISION
-                : NotificationType.EXPIRED);
             default -> Optional.empty();
         };
     }
@@ -190,6 +232,10 @@ public class NotificationService {
         return expirationInfo.effectiveDeadlineBasis() == EffectiveDeadlineBasis.OPENED_EXPIRATION_DATE
             && unit.getExpirationDate() != null
             && unit.getExpirationDate().isAfter(expirationInfo.recommendedUseByDate());
+    }
+
+    private boolean isExpirationDatePast(ProductUnit unit, LocalDate baseDate) {
+        return unit.getExpirationDate() != null && unit.getExpirationDate().isBefore(baseDate);
     }
 
     private boolean isNotificationEnabled(ProductUnit unit, NotificationType notificationType) {
@@ -209,26 +255,41 @@ public class NotificationService {
         );
     }
 
-    private String title(NotificationType notificationType) {
-        return switch (notificationType) {
-            case D_90 -> "권장 사용일까지 90일 남았어요";
-            case D_60 -> "권장 사용일까지 60일 남았어요";
-            case D_30 -> "권장 사용일까지 30일 남았어요";
-            case D_7 -> "권장 사용일까지 7일 남았어요";
-            case D_DAY -> "오늘까지 사용하는 것이 좋아요";
-            case EXPIRED -> "유통기한이 지났어요";
-            case OPEN_AFTER_EXPIRY_DECISION -> "개봉 후 사용기한이 지났어요";
-        };
-    }
-
-    private String message(ProductUnit unit, NotificationType notificationType, LocalDate targetDate) {
+    private String message(
+        ProductUnit unit,
+        NotificationType notificationType,
+        ProductExpirationInfo expirationInfo,
+        LocalDate baseDate
+    ) {
+        String brand = unit.getProduct().getBrand();
         String name = unit.getProduct().getProductName();
-        if (notificationType == NotificationType.OPEN_AFTER_EXPIRY_DECISION) {
-            return name + "의 개봉 후 사용기한이 지났습니다. 유통기한까지 사용하시겠습니까?";
+        String productLabel = brand == null || brand.isBlank() ? name : brand + " " + name;
+        String deadlineType = notificationType == NotificationType.OPEN_AFTER_EXPIRY_DECISION
+            ? "개봉 후 사용기한"
+            : notificationType == NotificationType.EXPIRED && isExpirationDatePast(unit, baseDate)
+            ? "유통기한"
+            : expirationInfo.effectiveDeadlineBasis() == EffectiveDeadlineBasis.OPENED_EXPIRATION_DATE
+            ? "개봉 후 사용기한"
+            : "유통기한";
+
+        if (notificationType == NotificationType.EXPIRED && isExpirationDatePast(unit, baseDate)) {
+            return productLabel + "의 유통기한이 지났습니다. 제품 상태를 확인해 주세요.";
         }
-        if (notificationType == NotificationType.EXPIRED) {
-            return name + "의 유통기한이 지났습니다. 제품 상태를 확인하고 폐기해 주세요.";
+
+        if (expirationInfo.dDay() > 0) {
+            return productLabel + "의 " + deadlineType + "까지 " + expirationInfo.dDay() + "일 남았습니다.";
         }
-        return name + "의 권장 사용일은 " + targetDate + "입니다.";
+        if (expirationInfo.dDay() == 0) {
+            String message = productLabel + "의 " + deadlineType + "이 오늘까지입니다.";
+            return notificationType == NotificationType.OPEN_AFTER_EXPIRY_DECISION
+                ? message + " 적용할 기한을 선택해 주세요."
+                : message;
+        }
+        String message = productLabel + "의 " + deadlineType + "이 지났습니다.";
+        return notificationType == NotificationType.OPEN_AFTER_EXPIRY_DECISION
+            ? message + " 적용할 기한을 선택해 주세요."
+            : notificationType == NotificationType.EXPIRED && isExpirationDatePast(unit, baseDate)
+            ? message + " 제품 상태를 확인해 주세요."
+            : message;
     }
 }

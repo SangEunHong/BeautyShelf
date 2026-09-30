@@ -8,6 +8,7 @@ import com.beautyshelf.product.UsageStatus;
 import com.beautyshelf.product.UsageStatusCountProjection;
 import java.time.Clock;
 import java.time.LocalDateTime;
+import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -54,10 +55,14 @@ public class StatisticsService {
     @Transactional(readOnly = true)
     public StatisticsSummaryResponse getSummary(Long userId) {
         Map<UsageStatus, Long> statusCounts = getStatusCounts(userId);
+        LocalDate today = LocalDate.now(clock);
         return new StatisticsSummaryResponse(
             countFor(statusCounts, UsageStatus.FINISHED),
             countFor(statusCounts, UsageStatus.DISCARDED),
-            acquisitionEventRepository.findRepurchaseProductIdsByUserId(userId).size()
+            acquisitionEventRepository.findRepurchaseProductIdsByUserId(userId).size(),
+            productUnitRepository.countCurrentOwnedByUserId(userId, CURRENT_OWNED_STATUSES),
+            productUnitRepository.countCurrentOwnedExpiringSoon(userId, CURRENT_OWNED_STATUSES, today, today.plusDays(30)),
+            productUnitRepository.countCurrentOwnedExpired(userId, CURRENT_OWNED_STATUSES, today)
         );
     }
 

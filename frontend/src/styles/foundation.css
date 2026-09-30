@@ -1,0 +1,189 @@
+/* Figma foundation. Separate tokens keep legacy page/domain styles intact. */
+@import url('https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=Noto+Sans+KR:wght@400;500;600;700&display=swap');
+
+:root {
+  --ui-bg: #faf8f5;
+  --ui-surface: #fff;
+  --ui-primary: #7b5ea7;
+  --ui-primary-hover: #5c3e8a;
+  --ui-primary-soft: #ede8f7;
+  --ui-text: #2c1b10;
+  --ui-muted: #6b5c52;
+  --ui-border: #e5ddd5;
+  --ui-border-soft: #f0eae4;
+  --ui-danger: #c94c37;
+  --ui-warning: #c98332;
+  --ui-success: #5a8f6e;
+  --ui-radius: 12px;
+  --ui-card-radius: 16px;
+  --ui-space: 8px;
+  --ui-shadow: 0 1px 3px rgb(28 25 23 / 8%);
+  --ui-font: 'Noto Sans KR', system-ui, sans-serif;
+  --ui-display: 'DM Serif Display', Georgia, serif;
+  --ui-sidebar-width: 240px;
+}
+
+/* Shared controls only: no domain card selectors or page typography overrides. */
+.figma-shell .ui-button {
+  border-radius: var(--ui-radius);
+  box-shadow: var(--ui-shadow);
+  font-family: var(--ui-font);
+  font-weight: 600;
+}
+.figma-shell .ui-button--primary { background: var(--ui-primary); border-color: var(--ui-primary); color: #fff; }
+.figma-shell .ui-button--primary:hover { background: var(--ui-primary-hover); border-color: var(--ui-primary-hover); }
+.figma-shell .ui-button--secondary { background: #fff; border-color: var(--ui-border); color: var(--ui-muted); }
+.figma-shell .ui-button--secondary:hover { background: var(--ui-bg); border-color: var(--ui-primary); }
+.figma-shell .ui-button--ghost { background: transparent; border-color: transparent; color: var(--ui-primary); box-shadow: none; }
+.figma-shell .ui-button--ghost:hover { background: var(--ui-primary-soft); }
+.figma-shell .ui-button--danger { background: #fbeae7; border-color: #fbeae7; color: var(--ui-danger); }
+.figma-shell .ui-button--danger:hover { background: var(--ui-danger); color: #fff; }
+.figma-shell .ui-button:disabled { transform: none; opacity: .55; cursor: not-allowed; }
+.figma-shell .ui-card { background: var(--ui-surface); border: 1px solid var(--ui-border-soft); border-radius: var(--ui-card-radius); box-shadow: var(--ui-shadow); }
+.figma-shell .ui-card--soft { background: var(--ui-bg); }
+.figma-shell .ui-card--outlined { border-color: var(--ui-border); box-shadow: none; }
+.figma-shell :is(input:not([type=checkbox]):not([type=radio]), select, textarea, .custom-select__button) {
+  background: #fff;
+  border-color: var(--ui-border);
+  border-radius: var(--ui-radius);
+}
+.figma-shell :is(input, select, textarea, .custom-select__button):focus-visible,
+.figma-shell :is(button, a):focus-visible {
+  outline: 2px solid var(--ui-primary);
+  outline-offset: 3px;
+}
+/* Portal remains light, matching the unchanged page forms in both shells. */
+body:has(.figma-shell) .custom-select__menu--portal { border-color: var(--ui-border); border-radius: var(--ui-radius); }
+body:has(.figma-shell) .custom-select__menu--portal .custom-select__option.is-selected { background: var(--ui-primary-soft); color: var(--ui-primary-hover); }
+
+.figma-shell.app-shell-page { background: var(--ui-bg); padding: 0; min-height: 100vh; display: block; }
+.figma-shell :is(.app-layout, .admin-layout) {
+  background: var(--ui-bg);
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  display: grid;
+  grid-template-columns: var(--ui-sidebar-width) minmax(0, 1fr);
+  width: 100%;
+  max-width: none;
+  min-height: 100vh;
+  height: auto;
+  padding: 0;
+  margin: 0;
+  overflow: visible;
+  backdrop-filter: none;
+}
+.figma-shell .app-layout::before { display: none; }
+.figma-shell :is(.app-layout__main, .admin-layout__main) {
+  background: transparent; border: 0; border-radius: 0; display: flex; flex-direction: column;
+  min-width: 0; overflow: visible;
+}
+.figma-shell :is(.app-layout__content, .admin-layout__content) { overflow: visible; min-width: 0; flex: 1; }
+.figma-shell :is(.app-layout__content, .admin-layout__content) > .page { width: 100%; max-width: 1440px; margin: 0 auto; padding: 32px; }
+.figma-shell :is(.app-sidebar, .admin-sidebar) {
+  background: #fff; border: 0; border-right: 1px solid var(--ui-border-soft); border-radius: 0; box-shadow: none;
+  position: sticky; top: 0; width: var(--ui-sidebar-width); height: 100vh; height: 100dvh;
+  display: flex; flex-direction: column; gap: 0; padding: 0; min-height: 0; overflow-y: auto; align-self: start;
+  font-family: var(--ui-font); z-index: 40;
+}
+.figma-shell :is(.app-sidebar__top, .admin-sidebar__top) { order: 0; min-height: 76px; padding: 18px 20px; border-bottom: 1px solid var(--ui-border-soft); }
+.figma-shell :is(.app-sidebar__brand, .admin-sidebar__brand) { display: block; font: italic 22px/1.1 var(--ui-display); letter-spacing: 0; color: var(--ui-primary); }
+.figma-shell :is(.app-sidebar__brand, .admin-sidebar__brand) small { display: block; margin-top: 6px; font: 500 10px/1.5 var(--ui-font); color: var(--ui-muted); letter-spacing: .08em; }
+.figma-shell :is(.app-sidebar__nav, .admin-sidebar__nav) { order: 1; display: grid; gap: 2px; padding: 16px 12px 0; }
+.figma-shell :is(.app-sidebar__section-title, .admin-sidebar__section-title) { padding: 0 12px 8px; margin: 0; font-size: 10px; font-weight: 600; color: #78716c; }
+.figma-shell :is(.app-sidebar__nav-link, .admin-sidebar__nav-link) { min-height: 42px; padding: 10px 12px; border: 0; border-radius: var(--ui-radius); gap: 12px; font-size: 14px; font-weight: 500; color: #57534e; box-shadow: none; }
+.figma-shell :is(.app-sidebar__nav-link, .admin-sidebar__nav-link):hover { background: #fafaf9; color: #1c1917; transform: none; }
+.figma-shell .app-sidebar__nav-link.is-active { background: #f5f3ff; color: #6d28d9; }
+.figma-shell :is(.app-sidebar__icon, .admin-sidebar__icon),
+.figma-shell :is(.app-sidebar__nav-link, .admin-sidebar__nav-link).is-active :is(.app-sidebar__icon, .admin-sidebar__icon) { background: transparent; border: 0; border-radius: 0; width: 20px; height: 20px; color: inherit; }
+.figma-shell :is(.app-sidebar__icon, .admin-sidebar__icon) svg { width: 18px; height: 18px; stroke-width: 1.7; }
+.figma-shell :is(.app-sidebar__icon, .admin-sidebar__icon) .app-icon:not(.app-icon--outline) { fill: currentColor; stroke: none; }
+.figma-shell :is(.app-sidebar__icon, .admin-sidebar__icon) .app-icon--outline { fill: none; stroke: currentColor; }
+.figma-shell :is(.app-sidebar__user-card, .admin-sidebar__user-card) { order: 2; margin: auto 12px 0; padding: 12px; border: 0; border-top: 1px solid var(--ui-border-soft); border-radius: 0; background: transparent; box-shadow: none; width: calc(100% - 24px); gap: 10px; }
+.figma-shell .app-sidebar__user-card:hover { background: var(--ui-bg); transform: none; }
+.figma-shell :is(.app-sidebar__avatar, .admin-sidebar__avatar) { width: 32px; height: 32px; border: 0; border-radius: 50%; box-shadow: none; background: linear-gradient(135deg, #fda4af, #8b5cf6); color: #fff; font-size: 12px; }
+.figma-shell :is(.app-sidebar__user-copy, .admin-sidebar__user-copy) strong { font-size: 13px; font-weight: 600; }
+.figma-shell :is(.app-sidebar__user-copy, .admin-sidebar__user-copy) small { font-size: 11px; font-weight: 400; }
+.figma-shell :is(.app-sidebar__footer, .admin-sidebar__footer) { order: 3; margin: 0; padding: 0 12px 12px; }
+.figma-shell :is(.app-sidebar__logout, .admin-sidebar__logout) { background: transparent; border: 0; border-radius: var(--ui-radius); min-height: 40px; color: #78716c; font-size: 12px; font-weight: 500; }
+.figma-shell :is(.app-sidebar__logout, .admin-sidebar__logout):hover { background: #fff1f2; color: #be123c; transform: none; }
+.app-sidebar__unread { margin-left: auto; border-radius: 999px; background: #f43f5e; color: #fff; padding: 2px 5px; font-size: 10px; }
+.figma-shell :is(.app-topbar, .admin-topbar) { position: sticky; top: 0; z-index: 30; min-height: 56px; padding: 8px 24px; gap: 16px; border-bottom: 1px solid var(--ui-border-soft); background: rgb(255 255 255 / 92%); backdrop-filter: blur(8px); font-family: var(--ui-font); display: flex; flex-wrap: wrap; }
+.app-topbar__title { font-size: 14px; font-weight: 700; margin: 0; color: var(--ui-text); white-space: nowrap; }
+.figma-shell .app-topbar__search { margin-left: auto; background: #fafaf9; border: 1px solid var(--ui-border-soft); border-radius: var(--ui-radius); max-width: 340px; min-width: 0; flex: 1; min-height: 36px; padding: 0 10px; }
+.figma-shell .app-topbar__search input { border: 0; background: transparent; font-size: 12px; min-height: 36px; padding: 6px; }
+.figma-shell .app-topbar__actions { align-items: center; margin-left: auto; gap: 8px; }
+.figma-shell :is(.app-topbar__icon-button, .app-topbar__add-button) { min-height: 36px; height: 36px; border-radius: var(--ui-radius); padding: 8px 12px; box-shadow: none; }
+.figma-shell .app-topbar__notification { position: relative; }
+.figma-shell .app-topbar__icon-button { position: relative; width: 36px; padding: 8px; background: transparent; border-color: transparent; color: #78716c; }
+.figma-shell .app-topbar__icon-button:hover { background: #f5f3ff; color: #7c3aed; transform: none; }
+.figma-shell .app-topbar__notification-icon { display: block; width: 22px; height: 22px; fill: currentColor; stroke: none; }
+.figma-shell .app-topbar__menu-button .app-icon, .figma-shell .admin-topbar__menu-button .app-icon { width: 20px; height: 20px; }
+.figma-shell .app-topbar__add-button .app-icon { width: 16px; height: 16px; fill: currentColor; }
+.figma-shell .app-topbar__notification-count { display: block; position: absolute; top: 5px; right: 5px; width: 8px; min-width: 0; height: 8px; padding: 0; border: 1.5px solid #fff; border-radius: 999px; background: #f43f5e; }
+.figma-shell .app-topbar__add-button { display: inline-flex; align-items: center; gap: 5px; background: #7c3aed; border-color: #7c3aed; color: #fff; font-size: 13px; font-weight: 600; }
+.figma-shell .app-topbar__add-button:hover { background: #6d28d9; border-color: #6d28d9; transform: none; }
+.figma-shell .notification-popover { position: absolute; top: calc(100% + 8px); right: 0; z-index: 80; width: min(360px, calc(100vw - 32px)); border: 1px solid #f5f5f4; border-radius: 16px; background: #fff; max-width: calc(100vw - 32px); max-height: 75vh; overflow-y: auto; box-shadow: 0 16px 40px rgb(28 25 23 / 14%); }
+.figma-shell .notification-popover__header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 18px 20px; border-bottom: 1px solid #f5f5f4; }
+.figma-shell .notification-popover__header h2 { margin: 0; color: #292524; font-size: 17px; font-weight: 700; }
+.figma-shell .notification-popover__header span { color: #a8a29e; font-size: 12px; }
+.figma-shell .notification-popover__empty { margin: 0; padding: 24px 20px; color: #78716c; font-size: 13px; text-align: center; }
+.figma-shell .notification-popover__list { display: grid; }
+.figma-shell .notification-popover__item { display: grid; grid-template-columns: 8px minmax(0, 1fr); align-items: start; gap: 12px; width: 100%; padding: 15px 20px; border: 0; border-bottom: 1px solid #f5f5f4; border-radius: 0; background: #fff; box-shadow: none; color: #57534e; font: inherit; text-align: left; }
+.figma-shell .notification-popover__item:hover { background: #fafaf9; transform: none; }
+.figma-shell .notification-popover__dot { width: 8px; height: 8px; margin-top: 5px; border-radius: 50%; background: #a78bfa; }
+.figma-shell .notification-popover__item--danger .notification-popover__dot { background: #f43f5e; }
+.figma-shell .notification-popover__item--warning .notification-popover__dot { background: #fbbf24; }
+.figma-shell .notification-popover__message { color: #57534e; font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
+.figma-shell .notification-popover__footer { display: flex; align-items: center; padding: 14px 20px; }
+.figma-shell .notification-popover__footer button { min-height: 0; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; color: #7c3aed; font-size: 12px; font-weight: 600; }
+.figma-shell .notification-popover__footer button:hover { background: transparent; color: #5b21b6; transform: none; }
+.figma-shell .notification-popover__footer button:disabled { color: #a8a29e; cursor: default; opacity: 1; }
+.figma-shell .app-footer-frame { margin: 0 0 0 var(--ui-sidebar-width); width: auto; }
+.figma-shell .app-footer { border-radius: 0; box-shadow: none; border: 0; border-top: 1px solid var(--ui-border-soft); }
+
+/* Dark navigation surrounds the existing light admin page bodies. */
+.figma-shell.admin-shell-page { --admin-ui-bg: #fafaf9; background: var(--admin-ui-bg); }
+.figma-shell .admin-layout { background: var(--admin-ui-bg); }
+.figma-shell .admin-sidebar { background: var(--ui-surface); border-color: var(--ui-border-soft); }
+.figma-shell .admin-sidebar__top, .figma-shell .admin-sidebar__user-card { border-color: var(--ui-border-soft); }
+.figma-shell .admin-sidebar__brand, .figma-shell .admin-sidebar__user-copy strong { color: var(--ui-text); }
+.figma-shell .admin-sidebar__brand small, .figma-shell .admin-sidebar__user-copy small { color: var(--ui-muted); }
+.figma-shell .admin-sidebar__nav-link { color: var(--ui-muted); }
+.figma-shell .admin-sidebar__nav-link:hover { background: var(--ui-bg); color: var(--ui-text); }
+.figma-shell .admin-sidebar__nav-link.is-active { background: #7c3aed; color: #fff; }
+.figma-shell .admin-topbar { background: rgb(255 255 255 / 92%); border-color: var(--ui-border-soft); color: var(--ui-text); }
+.figma-shell .admin-topbar__leading p { display: block; color: var(--ui-text); font-size: 14px; }
+.figma-shell .admin-topbar__user strong { font-size: 12px; }
+.figma-shell .admin-topbar__date { color: var(--ui-muted); font-size: 12px; white-space: nowrap; }
+.figma-shell .admin-topbar__user-avatar { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: #7c3aed; color: #fff; font-size: 13px; font-weight: 800; }
+.figma-shell .admin-layout__content { background: var(--admin-ui-bg); }
+.figma-shell :is(.admin-sidebar__badge, .admin-topbar__user-badge) { background: #7c3aed; color: #fff; border: 0; }
+.figma-shell :is(.app-sidebar-overlay, .admin-sidebar-overlay, .app-sidebar__drawer-close, .admin-sidebar__drawer-close, .app-topbar__mobile-leading, .admin-topbar__menu-button) { display: none; }
+
+@media (max-width: 1023px) {
+  .figma-shell .app-topbar__actions, .figma-shell .app-topbar__notification { position: static; }
+  .figma-shell .notification-popover { position: absolute; top: calc(100% + 8px); right: 16px; max-height: max(0px, calc(100dvh - var(--topbar-height, 56px) - 24px)); }
+  .figma-shell :is(.app-layout, .admin-layout) { grid-template-columns: minmax(0, 1fr); }
+  .figma-shell :is(.app-sidebar, .admin-sidebar) { position: fixed; inset: 0 auto 0 0; width: min(280px, 85vw); max-width: none; transform: translateX(-100%); visibility: hidden; transition: transform .2s ease, visibility .2s; z-index: 110; }
+  .figma-shell :is(.app-sidebar, .admin-sidebar).is-open { visibility: visible; transform: translateX(0); }
+  .figma-shell :is(.app-sidebar-overlay, .admin-sidebar-overlay).is-open { display: block; position: fixed; inset: 0; width: 100%; height: 100dvh; background: rgb(0 0 0 / 35%); border: 0; border-radius: 0; opacity: 1; visibility: visible; z-index: 100; padding: 0; transform: none; backdrop-filter: blur(3px); }
+  .figma-shell :is(.app-sidebar__drawer-close, .admin-sidebar__drawer-close, .app-topbar__mobile-leading, .admin-topbar__menu-button) { display: flex; }
+  .figma-shell :is(.app-sidebar__drawer-close, .admin-sidebar__drawer-close, .app-topbar__menu-button, .admin-topbar__menu-button) { align-items: center; justify-content: center; width: 36px; height: 36px; min-height: 36px; padding: 8px; border: 0; border-radius: 8px; background: transparent; color: #78716c; }
+  .figma-shell :is(.app-topbar__mobile-brand, .admin-topbar__mobile-brand) { display: none; }
+  .figma-shell .app-footer-frame { margin-left: 0; }
+  .figma-shell :is(.app-sidebar__drawer-close, .app-topbar__menu-button, .app-topbar__icon-button) { width: 44px; height: 44px; min-height: 44px; padding: 12px; }
+}
+@media (max-width: 639px) {
+  .figma-shell :is(.app-topbar, .admin-topbar) { gap: 8px; padding: 8px 16px; }
+  .figma-shell .app-topbar__search { order: 4; flex: 1 0 100%; max-width: none; margin: 0; }
+  .figma-shell .app-topbar__add-label { display: none; }
+  .figma-shell .app-topbar__add-button { min-height: 44px; height: 44px; }
+  .figma-shell :is(.app-layout__content, .admin-layout__content) > .page { padding: 24px 16px; }
+  .figma-shell .app-topbar__actions, .figma-shell .app-topbar__notification { position: static; }
+  .figma-shell .notification-popover { position: absolute; top: calc(100% + 8px); right: 16px; left: auto; width: calc(100% - 32px); max-height: max(0px, calc(100dvh - var(--topbar-height, 56px) - 24px)); overscroll-behavior: contain; }
+  .figma-shell .admin-topbar__user strong { max-width: 80px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .figma-shell :is(.app-sidebar, .admin-sidebar) { transition: none; }
+}

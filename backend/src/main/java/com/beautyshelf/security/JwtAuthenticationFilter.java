@@ -38,6 +38,9 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         "/api/auth/password-reset/confirm",
         "/api/auth/kakao/login",
         "/api/auth/kakao/callback",
+        "/api/auth/kakao/account-link/code/send",
+        "/api/auth/kakao/account-link/code/verify",
+        "/api/auth/kakao/account-link/complete",
         "/api/chatbot/kakao/skill",
         "/api/chatbot/kakao/channel-url"
     );
@@ -79,8 +82,13 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         }
 
         try {
-            String email = jwtTokenProvider.getSubject(token);
-            UserDetails userDetails = userDetailsService.loadUserByUsername(email);
+            JwtTokenProvider.TokenIdentity identity = jwtTokenProvider.getIdentity(token);
+            UserDetails userDetails = userDetailsService.loadUserByUsername(identity.email());
+            if (!(userDetails instanceof AuthenticatedUser user)
+                || !user.userId().equals(identity.userId())
+                || user.authVersion() != identity.authVersion()) {
+                throw new IllegalArgumentException("JWT is no longer valid.");
+            }
             UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(
                 userDetails,
                 null,

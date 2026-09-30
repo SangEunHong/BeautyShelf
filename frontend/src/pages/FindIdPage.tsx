@@ -1,6 +1,8 @@
 import { FormEvent, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { findId, type FindIdResponse } from '../api/authRecoveryApi';
+import '../styles/public-auth.css';
+import { Button } from '../components/ui/Button';
 import { AuthLayout } from '../components/auth/AuthLayout';
 import { StatusMessage } from '../components/ui/StatusMessage';
 
@@ -27,6 +29,7 @@ export function FindIdPage() {
   }
 
   return (
+    <div className="public-auth public-auth--support figma-shell">
     <AuthLayout
       eyebrow="Account recovery"
       title="가입 이메일을 찾아볼게요."
@@ -52,9 +55,9 @@ export function FindIdPage() {
 
         {errorMessage && <StatusMessage tone="error">{errorMessage}</StatusMessage>}
 
-        <button disabled={submitting} type="submit">
+        <Button disabled={submitting} type="submit">
           {submitting ? '찾는 중' : '가입 이메일 찾기'}
-        </button>
+        </Button>
 
         {result && (
           <div className="recovery-result">
@@ -78,5 +81,6 @@ export function FindIdPage() {
         </p>
       </form>
     </AuthLayout>
+    </div>
   );
 }

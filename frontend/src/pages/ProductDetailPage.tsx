@@ -1,5 +1,5 @@
 import { CSSProperties, FormEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Category, getCategories } from '../api/categoryApi';
 import {
   addProductUnits,
@@ -12,6 +12,9 @@ import {
   ProductDetail,
   ProductType,
   ProductUnit,
+  selectFeaturedProductUnit,
+  updateProductUnitUsageDeadline,
+  UsageDeadlinePolicy,
   updateProduct,
   updateProductUnit,
   UsageStatus,
@@ -26,14 +29,17 @@ import { DirectImageUrlInput } from '../components/product/DirectImageUrlInput';
 import { ImageCandidateCard } from '../components/product/ImageCandidateCard';
 import { ProductImage } from '../components/product/ProductImage';
 import { ProductUnitCard } from '../components/product/ProductUnitCard';
-import { Badge, DdayBadge } from '../components/ui/Badge';
+import { DeadlineDecisionPanel } from '../components/notification/DeadlineDecisionPanel';
+import { AppIcon } from '../components/ui/AppIcon';
 import { Button } from '../components/ui/Button';
 import { CustomSelect } from '../components/ui/CustomSelect';
 import { EmptyState } from '../components/ui/EmptyState';
-import { PageTitle } from '../components/ui/PageTitle';
 import { StatusMessage } from '../components/ui/StatusMessage';
-import { initialUsageStatusOptions, usageStatusLabels, usageStatusOptions } from '../constants/usageStatus';
-import { formatDDay, formatDeadlineDate, resolveDeadlineBasis } from '../utils/deadline';
+import { initialUsageStatusOptions, usageStatusOptions } from '../constants/usageStatus';
+import { useToast } from '../feedback/useToast';
+import { formatDDay, formatDeadlineDate, getDdayTone } from '../utils/deadline';
+
+import '../styles/product-detail.css';
 
 const productTypeLabels: Record<ProductType, string> = {
   NORMAL: '일반',
@@ -78,18 +84,35 @@ function buildImageSearchText(product: ProductDetail) {
     .join(' ');
 }
 
-function pickDisplayUnit(units: ProductUnit[]) {
-  const activeUnits = units.filter((unit) => unit.usageStatus === 'UNOPENED' || unit.usageStatus === 'IN_USE');
+function pickDisplayUnit(product: ProductDetail) {
+  const featuredUnit = product.featuredProductUnitId === null
+    ? undefined
+    : product.units.find((unit) => unit.id === product.featuredProductUnitId
+      && (unit.usageStatus === 'UNOPENED' || unit.usageStatus === 'IN_USE'));
+  if (featuredUnit) return featuredUnit;
+  const activeUnits = product.units.filter((unit) => unit.usageStatus === 'UNOPENED' || unit.usageStatus === 'IN_USE');
   const byRecommendedUseByDate = [...activeUnits].sort((left, right) =>
-    left.recommendedUseByDate.localeCompare(right.recommendedUseByDate),
+    left.recommendedUseByDate.localeCompare(right.recommendedUseByDate)
+    || left.expirationDate.localeCompare(right.expirationDate)
+    || left.id - right.id,
   );
   return byRecommendedUseByDate[0]
-    ?? units[0]
+    ?? product.units[0]
     ?? null;
 }
 
 function getTodayDateString() {
   return new Date().toISOString().slice(0, 10);
+}
+
+function getDdayFromDate(date: string | null | undefined) {
+  if (!date) return null;
+  const target = new Date(`${date}T00:00:00`);
+  if (Number.isNaN(target.getTime())) return null;
+
+  const today = new Date();
+  const startOfToday = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  return Math.round((target.getTime() - startOfToday.getTime()) / 86_400_000);
 }
 
 function getProductDetailTitle(brand: string | null, productName: string) {
@@ -101,17 +124,12 @@ function getProductDetailTitle(brand: string | null, productName: string) {
     : normalizedProductName;
 }
 
-function getUsageStatusTone(status: UsageStatus) {
-  if (status === 'IN_USE') return 'blush';
-  if (status === 'FINISHED') return 'success';
-  if (status === 'DISCARDED') return 'danger';
-  return 'neutral';
-}
-
 export function ProductDetailPage() {
   const { productId } = useParams();
   const [searchParams] = useSearchParams();
+  const location = useLocation();
   const navigate = useNavigate();
+  const { showToast } = useToast();
   const id = Number(productId);
   const linkedUnitId = Number(searchParams.get('unitId'));
   const [categories, setCategories] = useState<Category[]>([]);
@@ -140,12 +158,23 @@ export function ProductDetailPage() {
   const [imageModalError, setImageModalError] = useState('');
   const [isSavingImage, setIsSavingImage] = useState(false);
   const [selectedDisplayUnitId, setSelectedDisplayUnitId] = useState<number | null>(null);
+  const [categoryParentId, setCategoryParentId] = useState('');
+  const [isSelectingDisplayUnitId, setIsSelectingDisplayUnitId] = useState<number | null>(null);
+  const [detailDeadlineView, setDetailDeadlineView] = useState<'afterOpen' | 'expiration'>('expiration');
+  const [isDeadlineDecisionOpen, setIsDeadlineDecisionOpen] = useState(false);
+  const [isDeadlineDecisionPending, setIsDeadlineDecisionPending] = useState(false);
   const [highlightedUnitId, setHighlightedUnitId] = useState<number | null>(null);
   const [ownedUnitsRowHeight, setOwnedUnitsRowHeight] = useState<number | null>(null);
   const imageModalTriggerRef = useRef<HTMLButtonElement>(null);
   const imageModalSearchRef = useRef<HTMLButtonElement>(null);
   const ownedUnitsGridRef = useRef<HTMLDivElement>(null);
+  const sameProductAddRef = useRef<HTMLElement>(null);
   const categoryOptions = useMemo(() => flattenCategories(categories), [categories]);
+  const categoryParentOptions = useMemo(() => categories.filter((category) => category.children.length > 0), [categories]);
+  const categoryChildOptions = useMemo(
+    () => categoryParentOptions.find((category) => String(category.id) === categoryParentId)?.children ?? [],
+    [categoryParentId, categoryParentOptions],
+  );
 
   const loadProduct = useCallback(async () => {
     const productData = await getProduct(id);
@@ -206,13 +235,18 @@ export function ProductDetailPage() {
       return;
     }
 
-    setSelectedDisplayUnitId((current) => {
-      if (current && product.units.some((unit) => unit.id === current)) {
-        return current;
-      }
-      return pickDisplayUnit(product.units)?.id ?? null;
-    });
+    setSelectedDisplayUnitId(pickDisplayUnit(product)?.id ?? null);
   }, [product]);
+
+  useEffect(() => {
+    const displayUnit = product?.units.find((unit) => unit.id === selectedDisplayUnitId)
+      ?? (product ? pickDisplayUnit(product) : null);
+    setDetailDeadlineView(
+      displayUnit?.usageDeadlinePolicy === 'RECOMMENDED_DATE' && displayUnit.openedExpirationDate
+        ? 'afterOpen'
+        : 'expiration',
+    );
+  }, [product, selectedDisplayUnitId]);
 
   useEffect(() => {
     if (!product || !Number.isInteger(linkedUnitId) || linkedUnitId <= 0) {
@@ -236,6 +270,14 @@ export function ProductDetailPage() {
       window.clearTimeout(highlightTimer);
     };
   }, [linkedUnitId, product]);
+
+  useEffect(() => {
+    if (location.hash !== '#same-product-add' || product?.id !== id) {
+      return;
+    }
+
+    sameProductAddRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, [id, location.hash, product?.id]);
 
   useEffect(() => {
     if (!isImageModalOpen) {
@@ -266,7 +308,7 @@ export function ProductDetailPage() {
     const selectedCategoryName =
       categoryOptions.find((category) => category.id === product.categoryId)?.name ?? product.categoryName;
     const shouldSaveShadeName = shouldUseShadeName(selectedCategoryName);
-    const displayUnit = product.units.find((unit) => unit.id === selectedDisplayUnitId) ?? pickDisplayUnit(product.units);
+    const displayUnit = product.units.find((unit) => unit.id === selectedDisplayUnitId) ?? pickDisplayUnit(product);
 
     setErrorMessage('');
     setMessage('');
@@ -295,7 +337,7 @@ export function ProductDetailPage() {
 
       await loadProduct();
       setIsEditingProduct(false);
-      setMessage('제품 정보가 저장되었습니다.');
+      showToast('제품 정보가 수정되었습니다.');
     } catch (error: unknown) {
       setErrorMessage(error instanceof Error ? error.message : '제품 정보를 저장하지 못했습니다.');
     }
@@ -307,6 +349,7 @@ export function ProductDetailPage() {
     }
 
     await deleteProduct(product.id);
+    showToast('제품이 삭제되었습니다.');
     navigate('/products');
   }
 
@@ -354,6 +397,25 @@ export function ProductDetailPage() {
     setMessage('개별 제품 정보가 저장되었습니다.');
   }
 
+  async function handleSelectDisplayUnit(unitId: number) {
+    if (!product || isSelectingDisplayUnitId !== null) return;
+
+    setErrorMessage('');
+    setMessage('');
+    setIsSelectingDisplayUnitId(unitId);
+    try {
+      const updatedProduct = await selectFeaturedProductUnit(product.id, unitId);
+      setProduct(updatedProduct);
+      setVisibleOptionalFields(getVisibleOptionalFields(updatedProduct));
+      setSelectedDisplayUnitId(unitId);
+      showToast('상단에 표시할 보유 제품을 변경했습니다.');
+    } catch {
+      setErrorMessage('사용완료되었거나 폐기된 보유 제품은 상단에 표시할 수 없습니다.');
+    } finally {
+      setIsSelectingDisplayUnitId(null);
+    }
+  }
+
   async function handleUnitStatusChange(unit: ProductUnit, nextStatus: UsageStatus) {
     if (unit.usageStatus === nextStatus) {
       return;
@@ -380,7 +442,13 @@ export function ProductDetailPage() {
       }
 
       await loadProduct();
-      setMessage('보유 제품 상태가 저장되었습니다.');
+      if (nextStatus === 'FINISHED') {
+        showToast('사용완료 처리되었습니다.');
+      } else if (nextStatus === 'DISCARDED') {
+        showToast('폐기 처리되었습니다.');
+      } else {
+        setMessage('보유 제품 상태가 저장되었습니다.');
+      }
     } catch (error: unknown) {
       await loadProduct();
       setErrorMessage(error instanceof Error ? error.message : '보유 제품 상태를 저장하지 못했습니다.');
@@ -496,6 +564,8 @@ export function ProductDetailPage() {
       return;
     }
     setVisibleOptionalFields(getVisibleOptionalFields(product));
+    const parent = categoryParentOptions.find((category) => category.children.some((child) => child.id === product.categoryId));
+    setCategoryParentId(parent ? String(parent.id) : '');
     setIsEditingProduct(true);
   }
 
@@ -534,7 +604,7 @@ export function ProductDetailPage() {
 
   if (errorMessage && !product) {
     return (
-      <main className="page page--product-detail prototype-app-page">
+      <main className="page detail-page">
         <StatusMessage tone="error">{errorMessage}</StatusMessage>
         <Link to="/products">목록으로</Link>
       </main>
@@ -543,7 +613,7 @@ export function ProductDetailPage() {
 
   if (!product) {
     return (
-      <main className="page page--product-detail prototype-app-page">
+      <main className="page detail-page">
         <StatusMessage>제품 정보를 불러오는 중입니다.</StatusMessage>
       </main>
     );
@@ -552,53 +622,70 @@ export function ProductDetailPage() {
   const selectedCategoryName =
     categoryOptions.find((category) => category.id === product.categoryId)?.name ?? product.categoryName;
   const showShadeNameField = shouldUseShadeName(selectedCategoryName);
-  const displayUnit = product.units.find((unit) => unit.id === selectedDisplayUnitId) ?? pickDisplayUnit(product.units);
-  const displayDeadline = displayUnit ? resolveDeadlineBasis(displayUnit) : null;
+  const displayUnit = product.units.find((unit) => unit.id === selectedDisplayUnitId) ?? pickDisplayUnit(product);
+  const hasAdditionalInfo = product.defaultPrice !== null || Boolean(product.defaultStorageLocation?.trim());
+  const hasOpenedDeadline = Boolean(displayUnit?.openedExpirationDate);
+  const canToggleDetailDeadline = hasOpenedDeadline
+    && Boolean(displayUnit?.expirationDate);
+  const showAfterOpenDeadline = hasOpenedDeadline && detailDeadlineView === 'afterOpen';
+  const detailDeadline = showAfterOpenDeadline ? displayUnit?.openedExpirationDate : displayUnit?.expirationDate;
+  const detailDeadlineLabel = showAfterOpenDeadline ? '개봉 후 사용기한 만료일' : '유통기한';
+  const detailDeadlineTone = getDdayTone(getDdayFromDate(detailDeadline));
+  const canEditDeadlinePolicy = hasOpenedDeadline && Boolean(displayUnit?.expirationDate);
+
+  function toggleDetailDeadline() {
+    if (!canToggleDetailDeadline) return;
+    setDetailDeadlineView((current) => current === 'afterOpen' ? 'expiration' : 'afterOpen');
+  }
+
+  async function handleDeadlinePolicyChange(policy: UsageDeadlinePolicy) {
+    if (!displayUnit) return;
+
+    setIsDeadlineDecisionPending(true);
+    try {
+      await updateProductUnitUsageDeadline(displayUnit.id, policy);
+      await loadProduct();
+    } finally {
+      setIsDeadlineDecisionPending(false);
+    }
+  }
 
   return (
-    <main className="page page--product-detail prototype-app-page">
-      <PageTitle
-        className="prototype-page-title prototype-page-title--detail"
-        actions={
-          <div className="product-detail-page-actions">
-            <Link className="button-link" to="/products">목록</Link>
-            {isEditingProduct ? (
-              <>
-                <button form="product-detail-edit-form" type="submit">저장</button>
-                <button type="button" onClick={cancelProductEdit}>취소</button>
-              </>
-            ) : (
-              <button type="button" onClick={startProductEdit}>수정</button>
-            )}
-            <button className="danger" type="button" onClick={handleDeleteProduct}>제품 삭제</button>
-          </div>
-        }
-        description="제품 정보와 실제 보유 중인 제품을 나누어 관리합니다. 같은 제품도 유통기한과 개봉일을 따로 기록할 수 있어요."
-        eyebrow="Product Detail"
-        title={getProductDetailTitle(product.brand, product.productName)}
-      />
+    <main className="page detail-page">
+      <header className="detail-page__heading">
+        <div>
+          <Link className="detail-page__back" to="/products">‹ 내 화장품</Link>
+          {product.brand?.trim() && <p className="detail-page__brand">{product.brand.trim()}</p>}
+          <h1 title={getProductDetailTitle(product.brand, product.productName)}>{product.productName}</h1>
+        </div>
+        <div className="product-detail-page-actions">
+          {isEditingProduct ? (
+            <>
+              <Button form="product-detail-edit-form" type="submit">저장</Button>
+              <Button variant="secondary" onClick={cancelProductEdit}>취소</Button>
+            </>
+          ) : (
+            <Button aria-label="제품 정보 수정" className="product-detail-page-actions__icon-button" title="수정" variant="secondary" onClick={startProductEdit}>
+              <AppIcon name="edit" />
+            </Button>
+          )}
+          <Button aria-label="제품 삭제" className="product-detail-page-actions__icon-button" title="삭제" variant="secondary" onClick={handleDeleteProduct}>
+            <AppIcon name="trash" />
+          </Button>
+        </div>
+      </header>
 
       {errorMessage && <StatusMessage tone="error">{errorMessage}</StatusMessage>}
       {message && <StatusMessage tone="success">{message}</StatusMessage>}
-
-      <div className="summary-strip product-detail-summary-strip">
-        <span>보유 {product.totalUnitCount}개</span>
-        <span>미개봉 {product.unopenedUnitCount}개</span>
-        {displayDeadline && <span>{displayDeadline.label} {formatDeadlineDate(displayDeadline.targetDate)}</span>}
-        {displayDeadline && <DdayBadge dDay={displayUnit?.dDay ?? null}>{formatDDay(displayDeadline.targetDate)}</DdayBadge>}
-        {displayUnit && <Badge tone="lavender">현재 제품 #{product.units.findIndex((unit) => unit.id === displayUnit.id) + 1}</Badge>}
-        {product.multipleOwned && <Badge tone="blush">복수 보유</Badge>}
-        {product.isRepurchaseProduct && <Badge tone="warning">재구매 제품</Badge>}
-      </div>
 
       <section className="product-detail-hero product-detail-hero--prototype">
         <form className={isEditingProduct ? 'product-detail-info-card product-detail-info-card--product product-detail-combined-card is-editing' : 'product-detail-info-card product-detail-info-card--product product-detail-combined-card'} id="product-detail-edit-form" onSubmit={handleProductSubmit}>
           {!isEditingProduct && (
             <div className="product-detail-combined-card__visual">
               <ProductImage alt={product.productName} imageUrl={product.imageUrl} placeholderVariant="detail" />
-              <button ref={imageModalTriggerRef} className="product-detail-image-edit-button" type="button" onClick={openImageModal}>
+              <Button ref={imageModalTriggerRef} className="product-detail-image-edit-button" variant="secondary" type="button" onClick={openImageModal}>
                 {product.imageUrl ? '대표 이미지 수정' : '대표 이미지 등록'}
-              </button>
+              </Button>
             </div>
           )}
 
@@ -606,10 +693,9 @@ export function ProductDetailPage() {
             <div className="section-title-row">
               <div>
                 <p className="product-detail-section-kicker">Product</p>
-                <h2>제품 공통 정보</h2>
+                <h2>{isEditingProduct ? '제품 정보 수정' : '제품 정보'}</h2>
                 <p>브랜드, 제품명, 카테고리처럼 같은 제품이 공유하는 정보입니다.</p>
               </div>
-              {displayUnit && <Badge tone={getUsageStatusTone(displayUnit.usageStatus)}>{usageStatusLabels[displayUnit.usageStatus]}</Badge>}
             </div>
 
             {isEditingProduct ? (
@@ -641,9 +727,17 @@ export function ProductDetailPage() {
               </label>
               <CustomSelect
                 disabled={!isEditingProduct}
-                label="카테고리"
-                options={categoryOptions.map((category) => ({ label: category.name, value: String(category.id) }))}
-                value={String(product.categoryId)}
+                label="대분류"
+                options={categoryParentOptions.map((category) => ({ label: category.name, value: String(category.id) }))}
+                value={categoryParentId}
+                onChange={(nextValue) => { setCategoryParentId(nextValue); updateProductField('categoryId', 0); }}
+              />
+              <CustomSelect
+                disabled={!isEditingProduct || !categoryParentId}
+                label="소분류"
+                options={categoryChildOptions.map((category) => ({ label: category.name, value: String(category.id) }))}
+                placeholder={categoryParentId ? '선택' : '대분류를 먼저 선택'}
+                value={categoryChildOptions.some((category) => category.id === product.categoryId) ? String(product.categoryId) : ''}
                 onChange={(nextValue) => updateProductField('categoryId', Number(nextValue))}
               />
               {showShadeNameField && (
@@ -690,28 +784,22 @@ export function ProductDetailPage() {
                     {(Object.keys(optionalFieldLabels) as OptionalProductField[])
                       .filter((field) => !visibleOptionalFields[field])
                       .map((field) => (
-                        <button key={field} type="button" onClick={() => showOptionalField(field)}>
+                        <Button key={field} type="button" onClick={() => showOptionalField(field)}>
                           + {optionalFieldLabels[field]}
-                        </button>
+                        </Button>
                       ))}
                   </div>
                 )}
               </div>
-
-              {!Object.values(visibleOptionalFields).some(Boolean) && (
-                <p className="product-detail-optional-empty">
-                  {isEditingProduct ? '기본 가격이나 기본 보관 위치가 필요하면 추가해 주세요.' : '등록된 선택 정보가 없습니다.'}
-                </p>
-              )}
 
               {visibleOptionalFields.defaultPrice && (
                 <label className="optional-field">
                   <span>
                     기본 가격
                     {isEditingProduct && (
-                      <button type="button" onClick={() => hideOptionalField('defaultPrice')}>
+                      <Button type="button" onClick={() => hideOptionalField('defaultPrice')}>
                         삭제
-                      </button>
+                      </Button>
                     )}
                   </span>
                   <input
@@ -730,9 +818,9 @@ export function ProductDetailPage() {
                   <span>
                     기본 보관 위치
                     {isEditingProduct && (
-                      <button type="button" onClick={() => hideOptionalField('defaultStorageLocation')}>
+                      <Button type="button" onClick={() => hideOptionalField('defaultStorageLocation')}>
                         삭제
-                      </button>
+                      </Button>
                     )}
                   </span>
                   <input
@@ -745,14 +833,6 @@ export function ProductDetailPage() {
               )}
             </div>
 
-            <label>
-              메모
-              <textarea
-                disabled={!isEditingProduct}
-                value={product.memo ?? ''}
-                onChange={(event) => updateProductField('memo', event.target.value || null)}
-              />
-            </label>
               </>
             ) : (
               <>
@@ -764,19 +844,120 @@ export function ProductDetailPage() {
                   <div><dt>색상/호수</dt><dd>{product.shadeName?.trim() || '등록되지 않음'}</dd></div>
                   <div><dt>개봉 후 사용기한</dt><dd>{product.periodAfterOpeningMonths ? `${product.periodAfterOpeningMonths}개월` : '등록되지 않음'}</dd></div>
                 </dl>
-                <section className="product-detail-additional-info" aria-labelledby="product-detail-additional-title">
-                  <p className="product-detail-section-kicker">Additional</p>
-                  <h3 id="product-detail-additional-title">추가 정보</h3>
-                  <dl>
-                    <div><dt>기본 가격</dt><dd>{product.defaultPrice !== null ? `${product.defaultPrice.toLocaleString()}원` : '등록되지 않음'}</dd></div>
-                    <div><dt>기본 보관 위치</dt><dd>{product.defaultStorageLocation?.trim() || '등록되지 않음'}</dd></div>
-                    <div className="product-detail-additional-info__memo"><dt>메모</dt><dd>{product.memo?.trim() || '등록된 메모가 없습니다.'}</dd></div>
-                  </dl>
-                </section>
+                {hasAdditionalInfo && (
+                  <section className="product-detail-additional-info" aria-labelledby="product-detail-additional-title">
+                    <div className="product-detail-additional-info__heading">
+                      <p className="product-detail-section-kicker">Additional</p>
+                      <h3 id="product-detail-additional-title">추가 정보</h3>
+                    </div>
+                    <dl>
+                      {product.defaultPrice !== null && <div><dt>기본 가격</dt><dd>{`${product.defaultPrice.toLocaleString()}원`}</dd></div>}
+                      {product.defaultStorageLocation?.trim() && <div><dt>기본 보관 위치</dt><dd>{product.defaultStorageLocation.trim()}</dd></div>}
+                    </dl>
+                  </section>
+                )}
+                <div className="product-detail-summary-strip" aria-label="보유 수량">
+                  <span className="product-detail-summary-strip__count">보유분 <strong>{product.totalUnitCount}개</strong></span>
+                  <span className="product-detail-summary-strip__count">미개봉 <strong>{product.unopenedUnitCount}개</strong></span>
+                </div>
               </>
             )}
           </div>
         </form>
+      </section>
+
+      {displayUnit && detailDeadline && (
+        <div className={`product-detail-deadline-wrap product-detail-deadline-wrap--${detailDeadlineTone}`}>
+          {canToggleDetailDeadline ? (
+            <button
+              aria-label={`${detailDeadlineLabel} ${formatDeadlineDate(detailDeadline)}. 다른 기한 보기`}
+              className="product-detail-deadline product-detail-deadline--toggle"
+              type="button"
+              onClick={toggleDetailDeadline}
+            >
+              <span className="product-detail-deadline__label"><span aria-hidden="true">↔</span>{detailDeadlineLabel}</span>
+              <strong className={`product-detail-deadline__date product-detail-deadline__date--${detailDeadlineTone}`}>
+                {formatDeadlineDate(detailDeadline)}
+              </strong>
+              <span className={`product-detail-deadline__dday product-detail-deadline__dday--${detailDeadlineTone}`}>
+                <span aria-hidden="true" className="product-detail-deadline__dday-dot" />
+                {formatDDay(detailDeadline)}
+              </span>
+            </button>
+          ) : (
+            <div className="product-detail-deadline">
+              <span className="product-detail-deadline__label">{detailDeadlineLabel}</span>
+              <strong className={`product-detail-deadline__date product-detail-deadline__date--${detailDeadlineTone}`}>
+                {formatDeadlineDate(detailDeadline)}
+              </strong>
+              <span className={`product-detail-deadline__dday product-detail-deadline__dday--${detailDeadlineTone}`}>
+                <span aria-hidden="true" className="product-detail-deadline__dday-dot" />
+                {formatDDay(detailDeadline)}
+              </span>
+            </div>
+          )}
+          {canEditDeadlinePolicy && (
+            <Button
+              aria-label="기본 기한 기준 수정"
+              className="product-detail-deadline__edit-button"
+              title="기본 기한 기준 수정"
+              variant="secondary"
+              type="button"
+              onClick={() => setIsDeadlineDecisionOpen(true)}
+            >
+              <AppIcon name="edit" />
+            </Button>
+          )}
+        </div>
+      )}
+      {displayUnit && isDeadlineDecisionOpen && (
+        <div className="product-detail-deadline-decision">
+          <DeadlineDecisionPanel
+            defaultPolicy={displayUnit.usageDeadlinePolicy}
+            expirationDate={displayUnit.expirationDate}
+            isPending={isDeadlineDecisionPending}
+            recommendedUseByDate={displayUnit.openedExpirationDate ?? displayUnit.recommendedUseByDate}
+            onClose={() => setIsDeadlineDecisionOpen(false)}
+            onConfirm={handleDeadlinePolicyChange}
+          />
+        </div>
+      )}
+
+      <section className="product-detail-panel product-detail-panel--units">
+        <div className="section-title-row">
+          <div>
+            <p className="product-detail-section-kicker">Owned Units</p>
+            <h2>보유 제품 관리</h2>
+            <p>같은 제품도 유통기한과 개봉일을 따로 관리해요.</p>
+          </div>
+        </div>
+
+        {product.units.length === 0 ? (
+          <EmptyState description="유통기한을 입력해 개별 제품을 추가해 주세요." title="등록된 보유 제품이 없습니다." />
+        ) : (
+          <div
+            className="owned-units-scroll"
+            style={ownedUnitsRowHeight ? ({ '--owned-units-row-height': `${ownedUnitsRowHeight}px` } as CSSProperties) : undefined}
+          >
+            <div className="product-unit-card-grid" ref={ownedUnitsGridRef}>
+              {product.units.map((unit, index) => (
+                <ProductUnitCard
+                  isHighlighted={highlightedUnitId === unit.id}
+                  isSelected={displayUnit?.id === unit.id}
+                  isSelectingDisplayUnit={isSelectingDisplayUnitId !== null}
+                  key={unit.id}
+                  unit={unit}
+                  unitNo={index + 1}
+                  onChange={updateUnitField}
+                  onCommit={handleUnitSave}
+                  onDelete={handleUnitDelete}
+                  onSelectDisplayUnit={handleSelectDisplayUnit}
+                  onStatusChange={handleUnitStatusChange}
+                />
+              ))}
+            </div>
+          </div>
+        )}
       </section>
 
       <section className="product-detail-grid product-detail-grid--tools">
@@ -787,9 +968,9 @@ export function ProductDetailPage() {
               <h2>대표 이미지</h2>
               <p>카카오 이미지 후보 또는 직접 이미지 URL을 대표 이미지로 저장합니다.</p>
             </div>
-            <button disabled={isSearchingImages} type="button" onClick={handleSearchImages}>
+            <Button disabled={isSearchingImages} type="button" onClick={handleSearchImages}>
               후보 검색
-            </button>
+            </Button>
           </div>
 
           {product.imageUrl ? (
@@ -817,9 +998,9 @@ export function ProductDetailPage() {
               직접 이미지 URL
               <input value={directImageUrl} onChange={(event) => setDirectImageUrl(event.target.value)} />
             </label>
-            <button disabled={!directImageUrl} type="button" onClick={handleDirectImageSave}>
+            <Button disabled={!directImageUrl} type="button" onClick={handleDirectImageSave}>
               URL 저장
-            </button>
+            </Button>
           </div>
 
           {isSearchingImages && lastImageSearchText && (
@@ -854,7 +1035,7 @@ export function ProductDetailPage() {
 
         </section>
 
-        <section className="product-detail-panel product-detail-panel--add-unit" id="same-product-add">
+        <section className="product-detail-panel product-detail-panel--add-unit" id="same-product-add" ref={sameProductAddRef}>
           <div className="section-title-row">
             <div>
               <p className="product-detail-section-kicker">Same Product</p>
@@ -919,50 +1100,11 @@ export function ProductDetailPage() {
                 <small>1+1, 사은품, 본품에 포함된 리필은 체크하지 않아요.</small>
               </span>
             </label>
-            <button disabled={isAddingUnits} type="submit">
+            <Button disabled={isAddingUnits} type="submit">
               {isAddingUnits ? '추가 중' : '동일 상품 추가'}
-            </button>
+            </Button>
           </form>
         </section>
-      </section>
-
-      <section className="product-detail-panel product-detail-panel--units">
-        <div className="section-title-row">
-          <div>
-            <p className="product-detail-section-kicker">Owned Units</p>
-            <h2>보유 제품 관리</h2>
-            <p>같은 제품도 유통기한과 개봉일을 따로 관리해요.</p>
-            <p className="product-detail-unit-count">
-              보유 {product.totalUnitCount}개 / 미개봉 {product.unopenedUnitCount}개
-            </p>
-          </div>
-        </div>
-
-        {product.units.length === 0 ? (
-          <EmptyState description="유통기한을 입력해 개별 제품을 추가해 주세요." title="등록된 보유 제품이 없습니다." />
-        ) : (
-          <div
-            className="owned-units-scroll"
-            style={ownedUnitsRowHeight ? ({ '--owned-units-row-height': `${ownedUnitsRowHeight}px` } as CSSProperties) : undefined}
-          >
-            <div className="product-unit-card-grid" ref={ownedUnitsGridRef}>
-              {product.units.map((unit, index) => (
-                <ProductUnitCard
-                  isHighlighted={highlightedUnitId === unit.id}
-                  isSelected={displayUnit?.id === unit.id}
-                  key={unit.id}
-                  unit={unit}
-                  unitNo={index + 1}
-                  onChange={updateUnitField}
-                  onCommit={handleUnitSave}
-                  onDelete={handleUnitDelete}
-                  onSelectDisplayUnit={setSelectedDisplayUnitId}
-                  onStatusChange={handleUnitStatusChange}
-                />
-              ))}
-            </div>
-          </div>
-        )}
       </section>
 
       {isImageModalOpen && (

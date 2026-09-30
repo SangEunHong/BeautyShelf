@@ -43,11 +43,60 @@ public class ProductService {
 
     @Transactional
     public ProductDetailResponse createProduct(Long userId, ProductCreateRequest request) {
+        return createProduct(userId, request, false);
+    }
+
+    @Transactional
+    public ProductDetailResponse createProductForInternalFallback(Long userId, ProductCreateRequest request) {
+        return createProduct(userId, request, true);
+    }
+
+    @Transactional(readOnly = true)
+    public List<ProductDuplicateCandidateResponse> getDuplicateCandidates(
+        Long userId,
+        ProductDuplicateCandidateRequest request
+    ) {
+        String normalizedProductName = normalizeDuplicateText(request.productName());
+        if (normalizedProductName.isBlank()) {
+            return List.of();
+        }
+
+        String prefix = normalizedProductName.split(" ", 2)[0];
+        return productRepository.findByUserIdAndProductNameStartingWithIgnoreCaseOrderByCreatedAtDesc(userId, prefix)
+            .stream()
+            .filter(product -> isDuplicateCandidate(product, request, normalizedProductName))
+            .sorted(Comparator
+                .comparing((Product product) -> !ProductBrandCanonicalizer.canonicalize(product.getBrand())
+                    .equals(ProductBrandCanonicalizer.canonicalize(request.brand())))
+                .thenComparing(Product::getCreatedAt, Comparator.reverseOrder()))
+            .limit(3)
+            .map(ProductDuplicateCandidateResponse::from)
+            .toList();
+    }
+
+    private boolean isDuplicateCandidate(Product product, ProductDuplicateCandidateRequest request, String normalizedProductName) {
+        if (!ProductBrandCanonicalizer.canonicalize(product.getBrand())
+            .equals(ProductBrandCanonicalizer.canonicalize(request.brand()))) {
+            return false;
+        }
+        if (!normalizeDuplicateText(product.getProductName()).equals(normalizedProductName)) {
+            return false;
+        }
+        return normalizeDuplicateText(product.getShadeName()).equals(normalizeDuplicateText(request.shadeName()));
+    }
+
+    private String normalizeDuplicateText(String value) {
+        return value == null ? "" : value.trim().toLowerCase(java.util.Locale.ROOT).replaceAll("\\s+", " ");
+    }
+
+    private ProductDetailResponse createProduct(Long userId, ProductCreateRequest request, boolean allowInternalFallback) {
         validateCreateRequest(request);
 
         User user = userRepository.findById(userId)
             .orElseThrow(() -> new IllegalArgumentException("User not found."));
-        Category category = getActiveCategory(request.categoryId());
+        Category category = allowInternalFallback
+            ? getInternalFallbackCategory(request.categoryId())
+            : getActiveCategory(request.categoryId());
 
         Product product = new Product(
             user,
@@ -139,6 +188,10 @@ public class ProductService {
     @Transactional
     public void deleteProduct(Long userId, Long productId) {
         Product product = getOwnedProduct(userId, productId);
+        for (ProductUnit unit : new ArrayList<>(product.getUnits())) {
+            product.removeUnit(unit);
+        }
+        productUnitRepository.flush();
         productRepository.delete(product);
     }
 
@@ -206,7 +259,28 @@ public class ProductService {
             blankToNull(request.memo())
         );
         saveStatusLogIfChanged(unit, previousStatus, unit.getUsageStatus());
+        clearFeaturedUnitWhenInactive(unit);
 
+        return ProductUnitResponse.from(unit);
+    }
+
+    @Transactional
+    public ProductUnitResponse updateProductUnitUsageDeadline(
+        Long userId,
+        Long unitId,
+        UsageDeadlinePolicy policy
+    ) {
+        ProductUnit unit = getOwnedProductUnit(userId, unitId);
+        ProductExpirationInfo expirationInfo = ProductExpirationCalculator.calculate(unit);
+        if (expirationInfo.openedExpirationDate() == null || unit.getExpirationDate() == null) {
+            throw new IllegalStateException("Both expiration dates are required to select a usage deadline basis.");
+        }
+
+        if (policy == UsageDeadlinePolicy.EXPIRATION_DATE) {
+            unit.useUntilExpiration();
+        } else {
+            unit.useRecommendedDate();
+        }
         return ProductUnitResponse.from(unit);
     }
 
@@ -224,6 +298,7 @@ public class ProductService {
         ProductUnit unit = getOwnedProductUnit(userId, unitId);
         UsageStatus previousStatus = unit.finish();
         saveStatusLogIfChanged(unit, previousStatus, unit.getUsageStatus());
+        clearFeaturedUnitWhenInactive(unit);
 
         return ProductUnitResponse.from(unit);
     }
@@ -233,6 +308,7 @@ public class ProductService {
         ProductUnit unit = getOwnedProductUnit(userId, unitId);
         UsageStatus previousStatus = unit.discard();
         saveStatusLogIfChanged(unit, previousStatus, unit.getUsageStatus());
+        clearFeaturedUnitWhenInactive(unit);
 
         return ProductUnitResponse.from(unit);
     }
@@ -241,12 +317,32 @@ public class ProductService {
     public void deleteProductUnit(Long userId, Long unitId) {
         ProductUnit unit = getOwnedProductUnit(userId, unitId);
         AcquisitionEvent event = unit.getAcquisitionEvent();
-        productUnitRepository.delete(unit);
+        Product product = unit.getProduct();
+        product.clearFeaturedUnitIfMatches(unit.getId());
+        product.removeUnit(unit);
         productUnitRepository.flush();
 
         if (productUnitRepository.countByAcquisitionEventId(event.getId()) == 0) {
             acquisitionEventRepository.delete(event);
         }
+    }
+
+    @Transactional
+    public ProductDetailResponse selectFeaturedProductUnit(Long userId, Long productId, Long unitId) {
+        Product product = getOwnedProductForUpdate(userId, productId);
+        ProductUnit unit = product.getUnits().stream()
+            .filter(candidate -> candidate.getId().equals(unitId))
+            .findFirst()
+            .orElseThrow(ProductUnitNotFoundException::new);
+        if (unit.getUsageStatus() != UsageStatus.UNOPENED && unit.getUsageStatus() != UsageStatus.IN_USE) {
+            throw new IllegalArgumentException("Only currently held product units can be featured.");
+        }
+        if (unit.getExpirationDate().isBefore(LocalDate.now())) {
+            throw new IllegalArgumentException("Expired product units cannot be featured.");
+        }
+
+        product.selectFeaturedUnit(unit);
+        return toDetailResponse(product);
     }
 
     private Product getOwnedProduct(Long userId, Long productId) {
@@ -285,6 +381,14 @@ public class ProductService {
         return category;
     }
 
+    private Category getInternalFallbackCategory(Long categoryId) {
+        Category category = getCategory(categoryId);
+        if (!Category.INTERNAL_FALLBACK_NAME.equals(category.getName())) {
+            throw new InactiveCategoryException();
+        }
+        return category;
+    }
+
     private Category getCategoryForUpdate(Product product, Long categoryId) {
         Category category = getCategory(categoryId);
         boolean retainingCurrentCategory = product.getCategory().getId().equals(categoryId);
@@ -302,6 +406,12 @@ public class ProductService {
     private ProductUnit getOwnedProductUnit(Long userId, Long unitId) {
         return productUnitRepository.findByIdAndProductUserId(unitId, userId)
             .orElseThrow(ProductUnitNotFoundException::new);
+    }
+
+    private void clearFeaturedUnitWhenInactive(ProductUnit unit) {
+        if (unit.getUsageStatus() == UsageStatus.FINISHED || unit.getUsageStatus() == UsageStatus.DISCARDED) {
+            unit.getProduct().clearFeaturedUnitIfMatches(unit.getId());
+        }
     }
 
     private void saveStatusLogIfChanged(ProductUnit unit, UsageStatus previousStatus, UsageStatus nextStatus) {

@@ -10,6 +10,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 import java.time.LocalDateTime;
 
 @Entity
@@ -49,6 +50,13 @@ public class User {
 
     @Column(name = "withdrawn_at")
     private LocalDateTime withdrawnAt;
+
+    @Column(name = "auth_version", nullable = false)
+    private long authVersion;
+
+    @Version
+    @Column(nullable = false)
+    private long version;
 
     @Column(name = "terms_agreed", nullable = false)
     private boolean termsAgreed;
@@ -195,6 +203,10 @@ public class User {
         return withdrawnAt;
     }
 
+    public long getAuthVersion() {
+        return authVersion;
+    }
+
     public boolean isTermsAgreed() {
         return termsAgreed;
     }
@@ -233,6 +245,11 @@ public class User {
 
     public void updatePassword(String password) {
         this.password = password;
+        revokeTokens();
+    }
+
+    public void revokeTokens() {
+        authVersion++;
     }
 
     public void suspend(String reason) {

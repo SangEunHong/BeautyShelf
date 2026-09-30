@@ -4,8 +4,8 @@ import { getAdminUser, updateAdminUserStatus, type AdminUserDetail, type Product
 import { ApiRequestError } from '../api/client';
 import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
-import { PageTitle } from '../components/ui/PageTitle';
 import { StatusMessage } from '../components/ui/StatusMessage';
+import '../styles/admin-user-detail.css';
 
 const statusLabels: Record<ProductUnitStatus, string> = { UNOPENED: '미개봉', IN_USE: '사용 중', FINISHED: '사용 완료', DISCARDED: '폐기' };
 function formatDateTime(value: string | null) { return value ? new Intl.DateTimeFormat('ko-KR', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value)) : '-'; }
@@ -48,8 +48,13 @@ export function AdminUserDetailPage() {
   if (loading) return <section className="page admin-page"><div className="admin-detail-skeleton"><i /><i /><i /></div></section>;
   if (notFound) return <section className="page admin-page"><div className="ui-card admin-not-found"><h1>회원을 찾을 수 없습니다.</h1><Button onClick={() => navigate('/admin/users')} variant="secondary">회원 목록으로 이동</Button></div></section>;
   if (!user) return <section className="page admin-page"><StatusMessage role="alert" tone="error">{errorMessage}<Button variant="ghost" onClick={() => void loadUser()}>다시 시도</Button></StatusMessage></section>;
-  return <section className="page admin-page admin-user-detail-page"><PageTitle eyebrow="ADMIN / USERS" title={user.nickname} description={user.email} actions={<Button variant="secondary" onClick={() => navigate('/admin/users')}>회원 목록</Button>} />
-    <div className="admin-user-detail__header"><Badge tone={user.status === 'ACTIVE' ? 'success' : 'warning'}>{statusLabel(user.status)}</Badge><span>{user.loginType} 가입</span></div>
+  return <section className="page admin-page admin-user-detail-page">
+    <header className="admin-user-detail__heading">
+      <div className="admin-user-detail__identity"><h1>{user.nickname}</h1><p>{user.email}</p>
+        <div className="admin-user-detail__badges"><Badge tone={user.status === 'ACTIVE' ? 'success' : 'warning'}>{statusLabel(user.status)}</Badge><Badge tone="neutral">{user.loginType}</Badge></div>
+      </div>
+      <Button variant="secondary" onClick={() => navigate('/admin/users')}>회원 목록</Button>
+    </header>
     <div className="admin-user-detail__grid"><InfoCard title="기본 정보" items={[['이메일', user.email], ['가입 유형', user.loginType], ['가입일', formatDateTime(user.createdAt)], ['수정일', formatDateTime(user.updatedAt)]]} /><InfoCard title="연결 상태" items={[['소셜 연결', user.socialConnected ? '연결됨' : '미연결'], ['챗봇 연결', user.chatbotConnected ? '연결됨' : '미연결']]} />
       <section className="ui-card admin-detail-card admin-detail-card--wide"><h2>제품 현황</h2><div className="admin-detail-metrics"><Metric label="제품" value={user.productCount} /><Metric label="보유 제품" value={user.productUnitCount} />{(Object.keys(statusLabels) as ProductUnitStatus[]).map((status) => <Metric key={status} label={statusLabels[status]} value={user.productUnitStatusCounts[status] ?? 0} />)}</div></section>
       <InfoCard title="약관 상태" items={[['이용약관', user.termsAgreed ? '동의' : '미동의'], ['개인정보 처리방침', user.privacyAgreed ? '동의' : '미동의'], ['마케팅 수신', user.marketingAgreed ? '동의' : '미동의'], ['약관 재동의 필요', user.termsRequired ? '필요' : '없음']]} />

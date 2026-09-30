@@ -25,6 +25,6 @@ public class CustomUserDetailsService implements UserDetailsService {
 
         AccountStatusPolicy.requireActive(user);
 
-        return new AuthenticatedUser(user.getId(), user.getEmail(), user.getPassword(), user.getRole());
+        return new AuthenticatedUser(user.getId(), user.getEmail(), user.getPassword(), user.getRole(), user.getAuthVersion());
     }
 }

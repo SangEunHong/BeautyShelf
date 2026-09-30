@@ -3,6 +3,7 @@ import { Outlet, useLocation } from 'react-router-dom';
 import { AppFooter } from '../layout/AppFooter';
 import { AdminSidebar } from './AdminSidebar';
 import { AdminTopbar } from './AdminTopbar';
+import '../../styles/admin-layout.css';
 
 export function AdminLayout() {
   const location = useLocation();
@@ -40,7 +41,7 @@ export function AdminLayout() {
   }, [sidebarOpen]);
 
   return (
-    <div className="app-shell-page admin-shell-page">
+    <div className="app-shell-page admin-shell-page figma-shell">
       <div className="admin-layout">
         <button
           aria-label="메뉴 닫기"

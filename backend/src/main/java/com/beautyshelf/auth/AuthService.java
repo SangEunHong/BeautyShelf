@@ -10,6 +10,7 @@ import com.beautyshelf.user.UserRepository;
 import com.beautyshelf.user.UserResponse;
 import com.beautyshelf.withdrawal.AccountRejoinCooldownService;
 import java.time.LocalDateTime;
+import java.util.UUID;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -23,6 +24,7 @@ public class AuthService {
     private final JwtTokenProvider jwtTokenProvider;
     private final EmailVerificationService emailVerificationService;
     private final AccountRejoinCooldownService cooldownService;
+    private final String dummyPasswordHash;
 
     public AuthService(
         UserRepository userRepository,
@@ -36,6 +38,7 @@ public class AuthService {
         this.jwtTokenProvider = jwtTokenProvider;
         this.emailVerificationService = emailVerificationService;
         this.cooldownService = cooldownService;
+        this.dummyPasswordHash = passwordEncoder.encode(UUID.randomUUID().toString());
     }
 
     @Transactional
@@ -98,8 +101,11 @@ public class AuthService {
     @Transactional(readOnly = true)
     public LoginResponse login(LoginRequest request) {
         String email = request.email().trim().toLowerCase();
-        User user = userRepository.findByEmail(email)
-            .orElseThrow(() -> new BadCredentialsException("Invalid email or password."));
+        User user = userRepository.findByEmail(email).orElse(null);
+        if (user == null) {
+            passwordEncoder.matches(request.password(), dummyPasswordHash);
+            throw new BadCredentialsException("Invalid email or password.");
+        }
 
         if (!passwordEncoder.matches(request.password(), user.getPassword())) {
             throw new BadCredentialsException("Invalid email or password.");
@@ -107,8 +113,16 @@ public class AuthService {
 
         AccountStatusPolicy.requireActive(user);
 
-        String accessToken = jwtTokenProvider.createToken(user.getId(), user.getEmail());
+        String accessToken = jwtTokenProvider.createToken(user.getId(), user.getEmail(), user.getAuthVersion());
         return new LoginResponse(accessToken, "Bearer", UserResponse.from(user));
+    }
+
+    @Transactional
+    public void logout(Long userId) {
+        User user = userRepository.findByIdForUpdate(userId)
+            .orElseThrow(() -> new BadCredentialsException("Authenticated user was not found."));
+        AccountStatusPolicy.requireActive(user);
+        user.revokeTokens();
     }
 
     @Transactional(readOnly = true)

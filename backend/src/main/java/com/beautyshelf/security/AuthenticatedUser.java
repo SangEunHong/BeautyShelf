@@ -13,16 +13,26 @@ public class AuthenticatedUser implements UserDetails {
     private final String email;
     private final String password;
     private final UserRole role;
+    private final long authVersion;
 
     public AuthenticatedUser(Long userId, String email, String password, UserRole role) {
+        this(userId, email, password, role, 0);
+    }
+
+    public AuthenticatedUser(Long userId, String email, String password, UserRole role, long authVersion) {
         this.userId = userId;
         this.email = email;
         this.password = password;
         this.role = role;
+        this.authVersion = authVersion;
     }
 
     public Long userId() {
         return userId;
+    }
+
+    public long authVersion() {
+        return authVersion;
     }
 
     @Override

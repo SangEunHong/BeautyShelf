@@ -131,6 +131,15 @@ Railway/Vercel tokens, object-storage secrets, or private keys in one.
 existing static files precedence, so generated assets are still served
 directly.
 
+The production build also places an enforcing CSP meta tag before application
+scripts. Its `connect-src` uses the exact `VITE_API_BASE_URL` origin from that
+build; Preview and Production must each be rebuilt when their API origin
+changes. It permits the existing Google Fonts stylesheet/font hosts, HTTPS
+product images and the local OCR image preview (`blob:`). The Vercel response
+adds `frame-ancestors 'none'` and other security headers. Check the deployed
+HTML, response headers and browser console after deployment; the Vite dev
+server does not use the production CSP.
+
 ## CORS and Kakao login
 
 Kakao authorization uses this frontend callback:

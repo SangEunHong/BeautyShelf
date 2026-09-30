@@ -79,6 +79,7 @@ export type ProductSummary = {
   imageSourceType: ProductImageSourceType | null;
   imageSourceUrl: string | null;
   imageProductId: string | null;
+  featuredProductUnitId: number | null;
   totalUnitCount: number;
   unopenedUnitCount: number;
   nearestRecommendedUseByDate: string | null;
@@ -103,8 +104,21 @@ export type ProductDetail = ProductSummary & {
   units: ProductUnit[];
 };
 
+export type ProductDuplicateCandidate = {
+  id: number;
+  brand: string | null;
+  productName: string;
+  shadeName: string | null;
+  imageUrl: string | null;
+  currentHeldCount: number;
+};
+
 export function createProduct(request: ProductCreateRequest) {
   return postApi<ProductDetail, ProductCreateRequest>('/api/products', request);
+}
+
+export function getDuplicateCandidates(request: { brand?: string | null; productName: string; shadeName?: string | null }) {
+  return postApi<ProductDuplicateCandidate[], typeof request>('/api/products/duplicate-candidates', request);
 }
 
 export type ProductListParams = {
@@ -139,6 +153,14 @@ export function getProduct(productId: number) {
 
 export function updateProduct(productId: number, request: ProductUpdateRequest) {
   return patchApi<ProductDetail, ProductUpdateRequest>(`/api/products/${productId}`, request);
+}
+
+export function selectFeaturedProductUnit(productId: number, unitId: number) {
+  return patchApi<ProductDetail, Record<string, never>>(`/api/products/${productId}/featured-unit/${unitId}`, {});
+}
+
+export function updateProductUnitUsageDeadline(unitId: number, policy: UsageDeadlinePolicy) {
+  return patchApi<ProductUnit, { policy: UsageDeadlinePolicy }>(`/api/product-units/${unitId}/usage-deadline`, { policy });
 }
 
 export function deleteProduct(productId: number) {

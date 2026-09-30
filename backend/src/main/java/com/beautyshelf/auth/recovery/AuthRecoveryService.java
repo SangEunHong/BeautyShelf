@@ -101,16 +101,18 @@ public class AuthRecoveryService {
         if (resetToken.isExpired(now)) {
             throw new IllegalArgumentException("비밀번호 재설정 시간이 만료되었습니다. 다시 인증해주세요.");
         }
-        if (!hasLocalPassword(resetToken.getUser())) {
+        User user = userRepository.findByIdForUpdate(resetToken.getUser().getId())
+            .orElseThrow(() -> new IllegalArgumentException("비밀번호 재설정 요청이 올바르지 않습니다."));
+        if (!hasLocalPassword(user)) {
             throw new IllegalArgumentException("비밀번호 재설정을 사용할 수 없는 계정입니다.");
         }
-        if (passwordEncoder.matches(request.newPassword(), resetToken.getUser().getPassword())) {
+        if (passwordEncoder.matches(request.newPassword(), user.getPassword())) {
             throw new IllegalArgumentException("이전과 다른 비밀번호를 입력해주세요.");
         }
 
-        resetToken.getUser().updatePassword(passwordEncoder.encode(request.newPassword()));
+        user.updatePassword(passwordEncoder.encode(request.newPassword()));
         resetToken.markUsed(now);
-        emailVerificationService.markLatestPasswordResetVerificationUsed(resetToken.getUser().getEmail());
+        emailVerificationService.markLatestPasswordResetVerificationUsed(user.getEmail());
         return PasswordResetResponse.messageOnly(PASSWORD_RESET_CONFIRM_MESSAGE);
     }
 

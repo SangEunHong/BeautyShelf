@@ -1,8 +1,9 @@
 import { NavLink, useNavigate } from 'react-router-dom';
-import { getSavedUser, logout } from '../../auth/authStore';
+import { getSavedUser, revokeAndLogout } from '../../auth/authStore';
 import { useNotifications } from '../../notifications/NotificationContext';
+import { AppIcon, AppIconName } from '../ui/AppIcon';
 
-type SidebarIconName = 'dashboard' | 'service' | 'products' | 'add' | 'notifications' | 'statistics' | 'chatbot';
+type SidebarIconName = 'info' | 'home' | 'grid' | 'plus' | 'bellRing' | 'chart' | 'chat';
 
 type SidebarProps = {
   isOpen: boolean;
@@ -10,98 +11,35 @@ type SidebarProps = {
 };
 
 const mainMenuItems: { label: string; path: string; icon: SidebarIconName }[] = [
-  { label: '서비스 소개', path: '/service-intro', icon: 'service' },
-  { label: '대시보드', path: '/dashboard', icon: 'dashboard' },
-  { label: '내 화장품', path: '/products', icon: 'products' },
-  { label: '제품 등록', path: '/products/new', icon: 'add' },
-  { label: '알림', path: '/notifications', icon: 'notifications' },
-  { label: '통계', path: '/statistics', icon: 'statistics' },
+  { label: '서비스 소개', path: '/service-intro', icon: 'info' },
+  { label: '대시보드', path: '/dashboard', icon: 'home' },
+  { label: '내 화장품', path: '/products', icon: 'grid' },
+  { label: '제품 등록', path: '/products/new', icon: 'plus' },
+  { label: '알림', path: '/notifications', icon: 'bellRing' },
+  { label: '통계', path: '/statistics', icon: 'chart' },
 ];
 
 const connectMenuItems: { label: string; path: string; icon: SidebarIconName }[] = [
-  { label: '챗봇 연결', path: '/chatbot', icon: 'chatbot' },
+  { label: '챗봇 연결', path: '/chatbot', icon: 'chat' },
 ];
 
 function SidebarIcon({ name }: { name: SidebarIconName }) {
-  if (name === 'service') {
-    return (
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <path d="M6 4.5h12v15H6z" />
-        <path d="M9 8h6" />
-        <path d="M9 11.5h6" />
-        <path d="M9 15h3" />
-      </svg>
-    );
-  }
-
-  if (name === 'dashboard') {
-    return (
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <path d="M4 11.5 12 5l8 6.5" />
-        <path d="M6.5 10.5V19h11v-8.5" />
-      </svg>
-    );
-  }
-
-  if (name === 'products') {
-    return (
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <path d="M9 4.5h6" />
-        <path d="M10 4.5v3L7.5 10v8.5c0 .8.7 1.5 1.5 1.5h6c.8 0 1.5-.7 1.5-1.5V10L14 7.5v-3" />
-        <path d="M9.5 13.5h5" />
-        <path d="M9.5 16h5" />
-      </svg>
-    );
-  }
-
-  if (name === 'add') {
-    return (
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <path d="M12 5v14" />
-        <path d="M5 12h14" />
-      </svg>
-    );
-  }
-
-  if (name === 'notifications') {
-    return (
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <path d="M7.5 10.5a4.5 4.5 0 0 1 9 0c0 4 1.5 5 2.5 6H5c1-1 2.5-2 2.5-6Z" />
-        <path d="M10 19a2 2 0 0 0 4 0" />
-      </svg>
-    );
-  }
-
-  if (name === 'statistics') {
-    return (
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <path d="M5 17.5h14" />
-        <path d="M7 17.5v-5" />
-        <path d="M12 17.5v-9" />
-        <path d="M17 17.5v-7" />
-      </svg>
-    );
-  }
-
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M6 8.5h12" />
-      <path d="M8 13h7" />
-      <path d="M5.5 5.5h13v10h-6L8 19v-3.5H5.5v-10Z" />
-    </svg>
-  );
+  return <AppIcon name={name as AppIconName} />;
 }
 
 export function Sidebar({ isOpen, onNavigate }: SidebarProps) {
   const navigate = useNavigate();
   const user = getSavedUser();
-  const { resetNotifications } = useNotifications();
+  const { resetNotifications, unreadCount } = useNotifications();
   const displayName = user?.nickname ? `${user.nickname}님의 Shelf` : '나의 Shelf';
   const displayEmail = user?.email ?? 'BeautyShelf account';
 
-  function handleLogout() {
+  async function handleLogout() {
+    const revoked = await revokeAndLogout();
+    if (!revoked) {
+      sessionStorage.setItem('beautyshelf.authNotice', '이 기기에서는 로그아웃했지만 다른 기기의 로그인 종료 여부를 확인하지 못했습니다. 다시 시도해주세요.');
+    }
     resetNotifications();
-    logout();
     onNavigate();
     navigate('/login', { replace: true });
   }
@@ -120,12 +58,10 @@ export function Sidebar({ isOpen, onNavigate }: SidebarProps) {
       <div className="app-sidebar__top">
         <NavLink className="app-sidebar__brand" to="/dashboard" onClick={onNavigate}>
           BeautyShelf
+          <small>화장품 유통기한 관리</small>
         </NavLink>
         <button className="app-sidebar__drawer-close" aria-label="메뉴 닫기" type="button" onClick={onNavigate}>
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="m6 6 12 12" />
-            <path d="m18 6-12 12" />
-          </svg>
+          <AppIcon name="close" />
         </button>
       </div>
 
@@ -145,6 +81,7 @@ export function Sidebar({ isOpen, onNavigate }: SidebarProps) {
           <NavLink
             className={({ isActive }) => (isActive ? 'app-sidebar__nav-link is-active' : 'app-sidebar__nav-link')}
             key={item.path}
+            end={item.path === '/products'}
             to={item.path}
             onClick={onNavigate}
           >
@@ -152,6 +89,9 @@ export function Sidebar({ isOpen, onNavigate }: SidebarProps) {
               <SidebarIcon name={item.icon} />
             </span>
             <span>{item.label}</span>
+            {item.path === '/notifications' && unreadCount > 0 && (
+              <span className="app-sidebar__unread">{unreadCount > 99 ? '99+' : unreadCount}</span>
+            )}
           </NavLink>
         ))}
       </nav>

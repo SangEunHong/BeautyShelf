@@ -13,6 +13,8 @@ import com.beautyshelf.category.CategoryRepository;
 import com.beautyshelf.chatbot.KakaoChatbotUser;
 import com.beautyshelf.chatbot.KakaoChatbotUserRepository;
 import com.beautyshelf.product.Product;
+import com.beautyshelf.product.AcquisitionEvent;
+import com.beautyshelf.product.AcquisitionEventRepository;
 import com.beautyshelf.product.ProductRepository;
 import com.beautyshelf.product.ProductType;
 import com.beautyshelf.product.ProductUnit;
@@ -47,6 +49,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.annotation.Rollback;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.annotation.Transactional;
 
 @SpringBootTest
@@ -89,6 +92,9 @@ class AdminApiMySqlIntegrationTest {
 
     @Autowired
     private ProductRepository productRepository;
+
+    @Autowired
+    private AcquisitionEventRepository acquisitionEventRepository;
 
     @Autowired
     private KakaoChatbotUserRepository chatbotUserRepository;
@@ -158,8 +164,8 @@ class AdminApiMySqlIntegrationTest {
         String databaseName = jdbcTemplate.queryForObject("select database()", String.class);
 
         assertThat(databaseName).startsWith("beautyshelf_admin_integration_");
-        assertThat(flyway.info().applied()).hasSize(15);
-        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("15");
+        assertThat(flyway.info().applied()).hasSize(30);
+        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("30");
     }
 
     @Test
@@ -347,7 +353,7 @@ class AdminApiMySqlIntegrationTest {
 
         Category fallbackChild = findFallbackChild();
         mockMvc.perform(adminPatch("/api/admin/categories/" + fallbackChild.getId(), """
-            {"active":false}
+            {"name":"Internal renamed"}
             """))
             .andExpect(status().isConflict())
             .andExpect(jsonPath("$.error.code").value("CATEGORY_PROTECTED"));
@@ -413,6 +419,13 @@ class AdminApiMySqlIntegrationTest {
         finished.finish();
         ProductUnit discarded = new ProductUnit(LocalDate.of(2027, 4, 1), "shelf", null);
         discarded.discard();
+        productRepository.saveAndFlush(product);
+        AcquisitionEvent event = acquisitionEventRepository.saveAndFlush(AcquisitionEvent.initial(product));
+        product.addAcquisitionEvent(event);
+        ReflectionTestUtils.setField(unopened, "acquisitionEvent", event);
+        ReflectionTestUtils.setField(inUse, "acquisitionEvent", event);
+        ReflectionTestUtils.setField(finished, "acquisitionEvent", event);
+        ReflectionTestUtils.setField(discarded, "acquisitionEvent", event);
         product.addUnit(unopened);
         product.addUnit(inUse);
         product.addUnit(finished);
@@ -447,7 +460,7 @@ class AdminApiMySqlIntegrationTest {
     }
 
     private String bearer(User user) {
-        return "Bearer " + jwtTokenProvider.createToken(user.getId(), user.getEmail());
+        return "Bearer " + jwtTokenProvider.createToken(user.getId(), user.getEmail(), user.getAuthVersion());
     }
 
     private Long jsonId(MvcResult result) throws Exception {
@@ -459,12 +472,12 @@ class AdminApiMySqlIntegrationTest {
         List<Category> categories = categoryRepository.findAllByOrderByDisplayOrderAscIdAsc();
         Category root = categories.stream()
             .filter(category -> category.getParentId() == null)
-            .filter(category -> "기타".equals(category.getName()))
+            .filter(category -> "미분류".equals(category.getName()))
             .findFirst()
             .orElseThrow();
         return categories.stream()
             .filter(category -> root.getId().equals(category.getParentId()))
-            .filter(category -> "기타".equals(category.getName()))
+            .filter(category -> "미분류".equals(category.getName()))
             .min(Comparator.comparing(Category::getId))
             .orElseThrow();
     }

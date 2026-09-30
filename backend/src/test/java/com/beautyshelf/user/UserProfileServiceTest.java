@@ -142,7 +142,7 @@ public class UserProfileServiceTest {
     @Test
     public void updatePasswordRejectsKakaoOnlyUser() {
         User user = user(1L, "kakao@example.com", "name", LoginType.KAKAO);
-        when(userRepository.findById(1L)).thenReturn(Optional.of(user));
+        when(userRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(user));
 
         assertThatThrownBy(() -> userProfileService.updatePassword(
             1L,
@@ -154,7 +154,7 @@ public class UserProfileServiceTest {
     @Test
     public void updatePasswordRejectsSamePassword() {
         User user = user(1L, "beauty@example.com", "name", LoginType.LOCAL);
-        when(userRepository.findById(1L)).thenReturn(Optional.of(user));
+        when(userRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(user));
         when(passwordEncoder.matches("current-password", "password")).thenReturn(true);
         when(passwordEncoder.matches("current-password", "password")).thenReturn(true);
 
@@ -168,7 +168,7 @@ public class UserProfileServiceTest {
     @Test
     public void updatePasswordRejectsPasswordWithoutSpecialCharacter() {
         User user = user(1L, "beauty@example.com", "name", LoginType.LOCAL);
-        when(userRepository.findById(1L)).thenReturn(Optional.of(user));
+        when(userRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(user));
         when(passwordEncoder.matches("current-password", "password")).thenReturn(true);
 
         assertThatThrownBy(() -> userProfileService.updatePassword(
@@ -181,7 +181,7 @@ public class UserProfileServiceTest {
     @Test
     public void updatePasswordRejectsDifferentConfirmation() {
         User user = user(1L, "beauty@example.com", "name", LoginType.LOCAL);
-        when(userRepository.findById(1L)).thenReturn(Optional.of(user));
+        when(userRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(user));
         when(passwordEncoder.matches("current-password", "password")).thenReturn(true);
 
         assertThatThrownBy(() -> userProfileService.updatePassword(
@@ -194,7 +194,7 @@ public class UserProfileServiceTest {
     @Test
     public void updatePasswordEncodesNewPasswordAfterVerifyingCurrentPassword() {
         User user = user(1L, "beauty@example.com", "name", LoginType.LOCAL);
-        when(userRepository.findById(1L)).thenReturn(Optional.of(user));
+        when(userRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(user));
         when(passwordEncoder.matches("current-password", "password")).thenReturn(true);
         when(passwordEncoder.matches("new-password!", "password")).thenReturn(false);
         when(passwordEncoder.encode("new-password!")).thenReturn("new-encoded-password");
@@ -205,6 +205,7 @@ public class UserProfileServiceTest {
         );
 
         assertThat(user.getPassword()).isEqualTo("new-encoded-password");
+        assertThat(user.getAuthVersion()).isEqualTo(1L);
     }
 
     private User user(Long id, String email, String nickname, LoginType loginType) {

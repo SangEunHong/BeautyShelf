@@ -4,6 +4,8 @@ import type { LoginType, UserStatus } from './authApi';
 export type ProductUnitStatus = 'UNOPENED' | 'IN_USE' | 'FINISHED' | 'DISCARDED';
 
 export type AdminDashboard = {
+  totalProducts?: number;
+  monthlySignups?: Array<{ month: string; count: number }>;
   userStatistics: {
     currentUsers: number;
     activeUsers: number;
@@ -108,6 +110,73 @@ export type AdminCategoryOrderRequest = {
   items: Array<{ id: number; displayOrder: number }>;
 };
 
+export type AdminProductStatus = 'UNOPENED' | 'IN_USE' | 'FINISHED' | 'DISCARDED';
+export type AdminProductDateStatus = 'SAFE' | 'EXPIRING' | 'EXPIRED';
+
+export type AdminProduct = {
+  id: number;
+  productName: string;
+  brand: string | null;
+  imageUrl: string | null;
+  categoryId: number;
+  categoryName: string;
+  userId: number;
+  userNickname: string;
+  userEmail: string;
+  totalUnitCount: number;
+  usageStatus: AdminProductStatus | null;
+  dDay: number | null;
+  dateStatus: AdminProductDateStatus | null;
+  registeredDate: string;
+};
+
+export type AdminProductOverview = {
+  products: AdminProduct[];
+  totalElements: number;
+  expiredCount: number;
+  expiringSoonCount: number;
+};
+
+export type AdminProductListParams = {
+  query?: string;
+  categoryId?: number;
+  status?: AdminProductStatus;
+};
+
+export type AdminNotificationDeliveryStatus = 'PENDING' | 'SUCCESS' | 'FAILED';
+export type AdminNotificationType = 'D_90' | 'D_60' | 'D_30' | 'D_7' | 'D_DAY' | 'EXPIRED' | 'OPEN_AFTER_EXPIRY_DECISION';
+export type AdminNotificationDelivery = {
+  id: number;
+  memberName: string;
+  memberEmail: string;
+  productName: string;
+  brand: string | null;
+  notificationType: AdminNotificationType;
+  channel: 'IN_APP';
+  status: AdminNotificationDeliveryStatus;
+  failureReason: string | null;
+  scheduledAt: string;
+  sentAt: string | null;
+  createdAt: string;
+};
+export type AdminNotificationSummary = {
+  scheduledToday: number;
+  success: number;
+  failed: number;
+  total: number;
+  byType: Record<AdminNotificationType, { total: number; success: number; failed: number }>;
+};
+export type AdminNotificationDeliveriesPage = AdminUsersPage & { content: AdminNotificationDelivery[] };
+export type AdminNotificationDeliveryParams = {
+  query?: string;
+  type?: AdminNotificationType;
+  status?: AdminNotificationDeliveryStatus;
+  from?: string;
+  to?: string;
+  page?: number;
+  size?: number;
+};
+
 export function getAdminDashboard() {
   return getApi<AdminDashboard>('/api/admin/dashboard');
 }
@@ -134,6 +203,53 @@ export function updateAdminUserStatus(userId: number, request: AdminUserStatusUp
 export function getAdminCategories() {
   return getApi<AdminCategory[]>('/api/admin/categories');
 }
+
+export function getAdminProducts(params: AdminProductListParams) {
+  const searchParams = new URLSearchParams();
+  if (params.query?.trim()) searchParams.set('query', params.query.trim());
+  if (params.categoryId) searchParams.set('categoryId', String(params.categoryId));
+  if (params.status) searchParams.set('status', params.status);
+  const query = searchParams.toString();
+  return getApi<AdminProductOverview>(`/api/admin/products${query ? `?${query}` : ''}`);
+}
+
+export function getAdminNotificationDeliveries(params: AdminNotificationDeliveryParams = {}) {
+  const searchParams = new URLSearchParams();
+  Object.entries(params).forEach(([key, value]) => {
+    if (value !== undefined && value !== '') searchParams.set(key, String(value));
+  });
+  return getApi<AdminNotificationDeliveriesPage>(`/api/admin/notification-deliveries?${searchParams.toString()}`);
+}
+
+export function getAdminNotificationSummary() {
+  return getApi<AdminNotificationSummary>('/api/admin/notification-deliveries/summary');
+}
+
+export type AdminAuditLog = { id: number; actorName: string; actorEmail: string; area: 'MEMBER' | 'CATEGORY' | 'PRODUCT' | 'NOTIFICATION'; action: string; target: string; detail: string | null; createdAt: string };
+export type AdminAuditLogPage = { content: AdminAuditLog[]; totalElements: number; totalPages: number; number: number; size: number; first: boolean; last: boolean };
+export type AdminAuditLogParams = { query?: string; area?: AdminAuditLog['area']; from?: string; to?: string; page?: number; size?: number };
+export type AdminAuditLogSummary = { member: number; category: number; product: number; notification: number };
+export function getAdminAuditLogs(params: AdminAuditLogParams = {}) { const search = new URLSearchParams(); Object.entries(params).forEach(([key, value]) => { if (value !== undefined && value !== '') search.set(key, String(value)); }); return getApi<AdminAuditLogPage>(`/api/admin/activity-logs?${search.toString()}`); }
+export function getAdminAuditLogSummary() { return getApi<AdminAuditLogSummary>('/api/admin/activity-logs/summary'); }
+
+export type AdminOcrMonitoringSummary = {
+  todayUsage: number;
+  todayLimit: number;
+  monthlyUsage: number;
+  monthlyLimit: number;
+  successRate: number;
+  averageDurationMs: number;
+  limits: { userMinute: number; userDaily: number; globalDaily: number; globalMonthly: number };
+};
+export type AdminOcrDailyUsage = { date: string; count: number };
+export type AdminOcrMemberUsage = { userId: number; nickname: string | null; todayUsage: number; monthlyUsage: number; successCount: number; failureCount: number; lastUsed: string };
+export type AdminOcrMemberUsagePage = { content: AdminOcrMemberUsage[]; page: number; size: number; totalElements: number; totalPages: number; first: boolean; last: boolean };
+export type AdminOcrLog = { id: number; createdAt: string; userId: number; nickname: string | null; status: 'PENDING' | 'SUCCESS' | 'FAILED'; detectedFieldCount: number; durationMs: number; failureCode: string | null };
+export type AdminOcrLogsPage = { content: AdminOcrLog[]; page: number; size: number; totalElements: number; totalPages: number; first: boolean; last: boolean };
+export function getAdminOcrMonitoringSummary() { return getApi<AdminOcrMonitoringSummary>('/api/admin/ocr-monitoring/summary'); }
+export function getAdminOcrDailyUsage() { return getApi<AdminOcrDailyUsage[]>('/api/admin/ocr-monitoring/daily'); }
+export function getAdminOcrLogs(page = 0, size = 20, userId?: number) { return getApi<AdminOcrLogsPage>(`/api/admin/ocr-monitoring?page=${page}&size=${size}${userId ? `&userId=${userId}` : ''}`); }
+export function getAdminOcrMemberUsage(page = 0, size = 20) { return getApi<AdminOcrMemberUsagePage>(`/api/admin/ocr-monitoring/members?page=${page}&size=${size}`); }
 
 export function createAdminCategory(request: AdminCategoryCreateRequest) {
   return postApi<AdminCategory, AdminCategoryCreateRequest>('/api/admin/categories', request);

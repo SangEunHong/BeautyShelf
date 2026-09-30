@@ -4,6 +4,7 @@ import com.beautyshelf.common.api.ApiError;
 import com.beautyshelf.common.api.ApiResponse;
 import com.beautyshelf.auth.DuplicateEmailException;
 import com.beautyshelf.auth.email.EmailVerificationException;
+import com.beautyshelf.auth.ratelimit.AuthRateLimitException;
 import com.beautyshelf.notification.NotificationNotFoundException;
 import com.beautyshelf.category.InactiveCategoryException;
 import com.beautyshelf.product.ProductNotFoundException;
@@ -16,8 +17,13 @@ import com.beautyshelf.withdrawal.RejoinCooldownResponse;
 import com.beautyshelf.withdrawal.WithdrawalConfirmationMismatchException;
 import com.beautyshelf.withdrawal.WithdrawalPasswordMismatchException;
 import com.beautyshelf.withdrawal.AdminWithdrawalNotAllowedException;
+import com.beautyshelf.withdrawal.KakaoUnlinkException;
+import com.beautyshelf.ocr.ProductOcrException;
+import jakarta.persistence.OptimisticLockException;
 import java.util.List;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.slf4j.Logger;
@@ -31,6 +37,19 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 public class GlobalExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+
+    @ExceptionHandler({OptimisticLockingFailureException.class, OptimisticLockException.class})
+    public ResponseEntity<ApiResponse<Void>> handleConcurrentUpdate(Exception exception) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+            .body(ApiResponse.error(ApiError.of("CONCURRENT_UPDATE", "정보가 변경되었습니다. 다시 시도해주세요.")));
+    }
+
+    @ExceptionHandler(AuthRateLimitException.class)
+    public ResponseEntity<ApiResponse<Void>> handleAuthRateLimit(AuthRateLimitException exception) {
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+            .header(HttpHeaders.RETRY_AFTER, Long.toString(exception.getRetryAfterSeconds()))
+            .body(ApiResponse.error(ApiError.of("AUTH_RATE_LIMIT_EXCEEDED", exception.getMessage())));
+    }
 
     @ExceptionHandler(AdminApiException.class)
     public ResponseEntity<ApiResponse<Void>> handleAdminApi(AdminApiException exception) {
@@ -97,6 +116,12 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.CONFLICT).body(ApiResponse.error(ApiError.of("ADMIN_WITHDRAWAL_NOT_ALLOWED", exception.getMessage())));
     }
 
+    @ExceptionHandler(KakaoUnlinkException.class)
+    public ResponseEntity<ApiResponse<Void>> handleKakaoUnlink(KakaoUnlinkException exception) {
+        return ResponseEntity.status(HttpStatus.BAD_GATEWAY)
+            .body(ApiResponse.error(ApiError.of("KAKAO_UNLINK_FAILED", exception.getMessage())));
+    }
+
     @ExceptionHandler(EmailVerificationException.class)
     public ResponseEntity<ApiResponse<Void>> handleEmailVerification(EmailVerificationException exception) {
         return ResponseEntity.badRequest()
@@ -122,6 +147,12 @@ public class GlobalExceptionHandler {
     }
     @ExceptionHandler(ProductImageSearchException.class)
     public ResponseEntity<ApiResponse<Void>> handleProductImageSearch(ProductImageSearchException exception) {
+        return ResponseEntity.status(exception.getStatus())
+            .body(ApiResponse.error(ApiError.of(exception.getCode(), exception.getMessage())));
+    }
+
+    @ExceptionHandler(ProductOcrException.class)
+    public ResponseEntity<ApiResponse<Void>> handleProductOcr(ProductOcrException exception) {
         return ResponseEntity.status(exception.getStatus())
             .body(ApiResponse.error(ApiError.of(exception.getCode(), exception.getMessage())));
     }

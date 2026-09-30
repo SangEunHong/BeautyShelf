@@ -8,15 +8,20 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.beautyshelf.audit.AdminAuditLogService;
 import com.beautyshelf.common.api.IdCountProjection;
 import com.beautyshelf.common.error.AdminApiException;
 import com.beautyshelf.product.ProductRepository;
+import com.beautyshelf.user.User;
+import com.beautyshelf.user.UserRepository;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.annotation.Transactional;
 
 class AdminCategoryServiceTest {
 
@@ -141,7 +146,7 @@ class AdminCategoryServiceTest {
         Category second = category(3L, 1L, "크림", 2, true);
         when(categoryRepository.findAllByIdForUpdate(Set.of(2L, 3L))).thenReturn(List.of(first, second));
 
-        List<AdminCategoryResponse> result = service.updateOrder(new AdminCategoryOrderRequest(
+        List<AdminCategoryResponse> result = service.updateOrder(99L, new AdminCategoryOrderRequest(
             1L,
             List.of(new AdminCategoryOrderItem(2L, 2), new AdminCategoryOrderItem(3L, 1))
         ));
@@ -149,6 +154,38 @@ class AdminCategoryServiceTest {
         assertThat(first.getDisplayOrder()).isEqualTo(2);
         assertThat(second.getDisplayOrder()).isEqualTo(1);
         assertThat(result).extracting(AdminCategoryResponse::id).containsExactly(2L, 3L);
+    }
+
+    @Test
+    void reorderAuditDescribesMovedCategoryAndRecordsOnlyOneEntry() {
+        UserRepository users = mock(UserRepository.class);
+        AdminAuditLogService audits = mock(AdminAuditLogService.class);
+        AdminCategoryService auditedService = new AdminCategoryService(categoryRepository, productRepository, users, audits);
+        Category parent = category(1L, null, "기초", 1, true);
+        Category cream = category(3L, 1L, "크림", 1, true);
+        Category toner = category(2L, 1L, "토너", 2, true);
+        User admin = User.createAdmin("admin@example.com", "password", "관리자");
+        when(categoryRepository.findAllByIdForUpdate(Set.of(2L, 3L))).thenReturn(List.of(cream, toner));
+        when(categoryRepository.findById(1L)).thenReturn(Optional.of(parent));
+        when(users.findById(99L)).thenReturn(Optional.of(admin));
+
+        auditedService.updateOrder(99L, new AdminCategoryOrderRequest(1L, List.of(
+            new AdminCategoryOrderItem(2L, 1), new AdminCategoryOrderItem(3L, 2)
+        )));
+
+        ArgumentCaptor<String> target = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<String> detail = ArgumentCaptor.forClass(String.class);
+        verify(audits).record(any(), any(), any(), any(), target.capture(), detail.capture());
+        verify(audits, org.mockito.Mockito.times(1)).record(any(), any(), any(), any(), any(), any());
+        assertThat(target.getValue()).isEqualTo("토너");
+        assertThat(detail.getValue()).isEqualTo("소분류 '토너'의 순서를 2 → 1로 변경했습니다. (대분류: 기초)");
+    }
+
+    @Test
+    void reorderBusinessMethodHasWriteTransactionBoundaryForPessimisticLock() throws Exception {
+        assertThat(AdminCategoryService.class
+            .getMethod("updateOrder", Long.class, AdminCategoryOrderRequest.class)
+            .isAnnotationPresent(Transactional.class)).isTrue();
     }
 
     @Test
@@ -172,7 +209,7 @@ class AdminCategoryServiceTest {
         Category parent = category(1L, null, "기초", 1, true);
         Category usedLeaf = category(2L, 1L, "토너", 1, true);
         Category unusedLeaf = category(3L, 1L, "크림", 2, false);
-        Category protectedRoot = category(4L, null, "기타", 99, true);
+        Category protectedRoot = category(4L, null, "미분류", 99, true);
 
         when(categoryRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(parent));
         when(categoryRepository.existsByParentId(1L)).thenReturn(true);

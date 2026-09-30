@@ -1,0 +1,25 @@
+/* Admin-only containment: keep the established wide desktop layout unchanged. */
+@media (max-width: 1439px) {
+  .figma-shell .admin-layout__content > .page:not(.admin-products-split) {
+    grid-template-columns: minmax(0, 1fr);
+    min-width: 0;
+  }
+  .figma-shell .admin-layout__content .admin-pagination {
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  .figma-shell .admin-layout__content .admin-pagination > div { flex-wrap: wrap; }
+}
+
+@media (max-width: 1023px) {
+  .figma-shell .admin-topbar { flex-wrap: nowrap; }
+  .figma-shell .admin-topbar__leading { flex: 1; }
+  .figma-shell .admin-topbar__menu-button,
+  .figma-shell .admin-topbar__user-avatar { flex-shrink: 0; }
+  .figma-shell .admin-sidebar__top { display: flex; justify-content: space-between; align-items: center; }
+  .figma-shell .admin-sidebar__drawer-close { flex: 0 0 36px; }
+}
+
+@media (max-width: 430px) {
+  .figma-shell .admin-topbar__date { display: none; }
+}

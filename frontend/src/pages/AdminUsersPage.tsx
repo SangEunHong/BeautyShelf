@@ -1,16 +1,17 @@
 import { type FormEvent, useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { getAdminUsers, type AdminUserSummary, type AdminUsersPage as AdminUsersData } from '../api/adminApi';
-import { ApiRequestError } from '../api/client';
+import { ApiRequestError, getApiErrorMessage } from '../api/client';
 import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
 import { CustomSelect } from '../components/ui/CustomSelect';
 import { EmptyState } from '../components/ui/EmptyState';
-import { PageTitle } from '../components/ui/PageTitle';
 import { StatusMessage } from '../components/ui/StatusMessage';
+import { AppIcon } from '../components/ui/AppIcon';
+import '../styles/admin-users.css';
 
 const loginTypeOptions = [{ value: '', label: '전체 가입 유형' }, { value: 'LOCAL', label: 'LOCAL' }, { value: 'KAKAO', label: 'KAKAO' }];
-const statusOptions = [{ value: '', label: '전체 상태' }, { value: 'ACTIVE', label: '정상' }, { value: 'SUSPENDED', label: '정지' }];
+const statusOptions = [{ value: '', label: '전체 회원 상태' }, { value: 'ACTIVE', label: '정상' }, { value: 'SUSPENDED', label: '정지' }];
 const sizeOptions = [{ value: '20', label: '20개씩' }, { value: '50', label: '50개씩' }, { value: '100', label: '100개씩' }];
 
 function formatDate(value: string) {
@@ -55,7 +56,7 @@ export function AdminUsersPage() {
         if (active) {
           setErrorMessage(error instanceof ApiRequestError && error.code === 'ACCESS_DENIED'
             ? '회원 목록을 조회할 권한이 없습니다.'
-            : '회원 목록을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.');
+            : getApiErrorMessage(error, '회원 목록을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.'));
         }
       })
       .finally(() => { if (active) setLoading(false); });
@@ -76,29 +77,15 @@ export function AdminUsersPage() {
     updateParams({ query: draftQuery.trim(), page: 0 });
   }
 
-  function handleReset() {
-    setDraftQuery('');
-    setSearchParams({ page: '0', size: String(size) });
-  }
-
   return (
     <section className="page admin-page admin-users-page">
-      <PageTitle
-        eyebrow="ADMIN / USERS"
-        title="회원 관리"
-        description="현재 가입한 일반 회원의 상태와 서비스 이용 현황을 관리합니다."
-      />
-      <section className="ui-card admin-users-filter" aria-label="회원 목록 필터">
-        <form onSubmit={handleSearch}>
-          <label className="admin-search-field"><span className="sr-only">이메일 또는 닉네임 검색</span><input placeholder="이메일 또는 닉네임 검색" type="search" value={draftQuery} onChange={(event) => setDraftQuery(event.target.value)} /></label>
-          <Button className="admin-users-filter__button" type="submit">검색</Button>
-          <Button className="admin-users-filter__button" type="button" variant="ghost" onClick={handleReset}>초기화</Button>
-        </form>
+      <section className="admin-users-toolbar" aria-label="회원 목록 필터">
+        <form onSubmit={handleSearch}><label className="admin-search-field"><input aria-label="이름 또는 이메일 검색" placeholder="이름, 이메일 검색" type="search" value={draftQuery} onChange={(event) => setDraftQuery(event.target.value)} /></label></form>
         <div className="admin-users-filter__selects">
           <CustomSelect options={loginTypeOptions} value={loginType} onChange={(value) => updateParams({ loginType: value, page: 0 })} />
           <CustomSelect options={statusOptions} value={status} onChange={(value) => updateParams({ status: value, page: 0 })} />
-          <CustomSelect options={sizeOptions} value={String(size)} onChange={(value) => updateParams({ size: value, page: 0 })} />
         </div>
+        <span className="admin-users-toolbar__count">{data?.totalElements?.toLocaleString() ?? 0}명</span>
       </section>
       {loading && <div className="admin-list-skeleton" aria-label="회원 목록을 불러오는 중"><i /><i /><i /><i /></div>}
       {!loading && errorMessage && <StatusMessage role="alert" tone="error">{errorMessage}</StatusMessage>}
@@ -108,7 +95,7 @@ export function AdminUsersPage() {
         <>
           <section className="ui-card admin-users-table-wrap">
             <div className="admin-users-table" role="table" aria-label="회원 목록">
-              <div className="admin-users-table__head" role="row"><span>회원</span><span>가입 유형</span><span>상태</span><span>제품</span><span>보유 제품</span><span>챗봇 연결</span><span>가입일</span><span>관리</span></div>
+              <div className="admin-users-table__head" role="row"><span>회원</span><span>가입일</span><span>제품</span><span>상태</span><span>관리</span></div>
               {data.content.map((user) => <UserRow key={user.id} user={user} onOpen={() => navigate(`/admin/users/${user.id}`)} />)}
             </div>
             <div className="admin-users-cards">
@@ -118,6 +105,7 @@ export function AdminUsersPage() {
           <div className="admin-pagination">
             <span>총 {data.totalElements.toLocaleString()}명</span>
             <div>
+              <CustomSelect options={sizeOptions} value={String(size)} onChange={(value) => updateParams({ size: value, page: 0 })} />
               <Button disabled={data.first} size="sm" variant="secondary" onClick={() => updateParams({ page: Math.max(0, page - 1) })}>이전</Button>
               <strong>{page + 1} / {Math.max(1, data.totalPages)}</strong>
               <Button disabled={data.last} size="sm" variant="secondary" onClick={() => updateParams({ page: Math.min(data.totalPages - 1, page + 1) })}>다음</Button>
@@ -133,14 +121,11 @@ function UserRow({ onOpen, user }: { onOpen: () => void; user: AdminUserSummary 
   const displayName = getUserDisplayName(user);
   return (
     <div className="admin-users-table__row" role="row" onClick={onOpen}>
-      <span className="admin-user-identity"><strong title={displayName}>{displayName}</strong><small title={user.email}>{user.email}</small></span>
-      <span><Badge tone="info">{user.loginType}</Badge></span>
-      <span><StatusBadge status={user.status} /></span>
-      <span>{user.productCount.toLocaleString()}</span>
-      <span>{user.productUnitCount.toLocaleString()}</span>
-      <span>{user.chatbotConnected ? '연결됨' : '미연결'}</span>
+      <span className="admin-user-identity"><strong title={displayName}>{displayName}</strong><small title={user.email}>{user.email}</small><small className="admin-user-identity__meta">{user.loginType}{user.chatbotConnected ? ' · 챗봇 연결' : ''}</small></span>
       <time>{formatDate(user.createdAt)}</time>
-      <span className="admin-users-table__manage"><Button className="admin-users-table__detail-button" size="sm" variant="secondary" onClick={(event) => { event.stopPropagation(); onOpen(); }}>상세 보기</Button></span>
+      <span>{user.productCount.toLocaleString()}</span>
+      <span><StatusBadge status={user.status} /></span>
+      <span className="admin-users-table__manage"><button className="admin-users-table__icon-button" type="button" title="회원 상세 보기" aria-label={`${displayName} 회원 상세 보기`} onClick={(event) => { event.stopPropagation(); onOpen(); }}><AppIcon name="chevRight" /></button></span>
     </div>
   );
 }

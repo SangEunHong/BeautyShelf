@@ -3,7 +3,7 @@ package com.beautyshelf.user;
 import com.beautyshelf.common.api.ApiResponse;
 import com.beautyshelf.security.AuthenticatedUser;
 import com.beautyshelf.withdrawal.WithdrawalRequest;
-import com.beautyshelf.withdrawal.WithdrawalService;
+import com.beautyshelf.withdrawal.WithdrawalCoordinator;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -22,11 +22,11 @@ import org.springframework.http.ResponseEntity;
 public class UserProfileController {
 
     private final UserProfileService userProfileService;
-    private final WithdrawalService withdrawalService;
+    private final WithdrawalCoordinator withdrawalCoordinator;
 
-    public UserProfileController(UserProfileService userProfileService, WithdrawalService withdrawalService) {
+    public UserProfileController(UserProfileService userProfileService, WithdrawalCoordinator withdrawalCoordinator) {
         this.userProfileService = userProfileService;
-        this.withdrawalService = withdrawalService;
+        this.withdrawalCoordinator = withdrawalCoordinator;
     }
 
     @Operation(summary = "마이페이지 조회", description = "로그인한 사용자의 기본 정보, 알림 설정, 카카오 연결 상태를 조회합니다.")
@@ -69,7 +69,7 @@ public class UserProfileController {
         @AuthenticationPrincipal AuthenticatedUser principal,
         @Valid @RequestBody WithdrawalRequest request
     ) {
-        withdrawalService.withdraw(principal.userId(), request);
+        withdrawalCoordinator.withdraw(principal.userId(), request);
         return ResponseEntity.noContent().build();
     }
 
