@@ -3,7 +3,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { kakaoCallback, type KakaoCallbackResponse, type LoginResponse } from '../api/authApi';
 import { getSavedUser, isAuthenticated, saveAuth } from '../auth/authStore';
 import { saveKakaoOAuthState } from '../auth/kakaoOAuthState';
@@ -35,6 +35,24 @@ const loginResponse: LoginResponse = {
 
 let root: Root | null = null;
 let container: HTMLDivElement | null = null;
+
+// jsdom has no native dialog implementation; visual/focus trapping is checked in a browser.
+const originalShowModal = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, 'showModal');
+const originalClose = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, 'close');
+beforeAll(() => {
+  Object.defineProperty(HTMLDialogElement.prototype, 'showModal', {
+    configurable: true, value(this: HTMLDialogElement) { this.open = true; },
+  });
+  Object.defineProperty(HTMLDialogElement.prototype, 'close', {
+    configurable: true, value(this: HTMLDialogElement) { this.open = false; },
+  });
+});
+afterAll(() => {
+  if (originalShowModal) Object.defineProperty(HTMLDialogElement.prototype, 'showModal', originalShowModal);
+  else Reflect.deleteProperty(HTMLDialogElement.prototype, 'showModal');
+  if (originalClose) Object.defineProperty(HTMLDialogElement.prototype, 'close', originalClose);
+  else Reflect.deleteProperty(HTMLDialogElement.prototype, 'close');
+});
 
 async function renderCallback(url: string) {
   container = document.createElement('div');
@@ -153,4 +171,39 @@ test('기존 계정 후보는 로그인 저장 없이 연결 화면으로 보낸
   expect(saveAuth).not.toHaveBeenCalled();
   expect(isAuthenticated()).toBe(false);
   expect(getSavedUser()).toBeNull();
+});
+
+test('진행 중에는 로그인 배경 위 모달만 표시하고 Escape로 닫지 않는다', async () => {
+  saveKakaoOAuthState('expected-state');
+  sessionStorage.setItem('beautyshelf.authNotice', '보존할 안내');
+  vi.mocked(kakaoCallback).mockImplementation(() => new Promise(() => {}));
+  document.body.style.overflow = 'auto';
+
+  await renderCallback('/auth/kakao/callback?code=qa-code&state=expected-state');
+
+  const dialog = container?.querySelector('dialog');
+  expect(dialog?.open).toBe(true);
+  expect(dialog?.textContent).toContain('카카오 로그인 중이에요');
+  expect(dialog?.querySelectorAll('button, a')).toHaveLength(0);
+  expect(container?.querySelector('.auth-form--login')).not.toBeNull();
+  expect(sessionStorage.getItem('beautyshelf.authNotice')).toBe('보존할 안내');
+  expect(kakaoCallback).toHaveBeenCalledOnce();
+  expect(saveAuth).not.toHaveBeenCalled();
+  const cancel = new Event('cancel', { cancelable: true });
+  dialog?.dispatchEvent(cancel);
+  expect(cancel.defaultPrevented).toBe(true);
+  const escape = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true });
+  dialog?.dispatchEvent(escape);
+  expect(escape.defaultPrevented).toBe(true);
+  expect(document.body.style.overflow).toBe('hidden');
+
+  await unmountCallback();
+  expect(document.body.style.overflow).toBe('auto');
+  document.body.style.overflow = '';
+});
+
+test('실패하면 모달 안에 로그인 복귀 링크를 표시한다', async () => {
+  await renderCallback('/auth/kakao/callback?code=qa-code');
+  expectRejectedWithoutLogin();
+  expect(container?.querySelector('dialog a')?.getAttribute('href')).toBe('/login');
 });

@@ -15,6 +15,12 @@ function isValidPassword(password: string) {
   return password.length >= 8 && /[^A-Za-z0-9]/.test(password);
 }
 
+function getPasswordError(password: string) {
+  if (!password) return '비밀번호를 입력해주세요.';
+  if (!isValidPassword(password)) return '비밀번호는 8자 이상, 특수문자를 포함해야 합니다.';
+  return undefined;
+}
+
 function validateSignupForm(
   email: string,
   nickname: string,
@@ -41,11 +47,8 @@ function validateSignupForm(
     errors.emailVerification = '이메일 인증을 완료해주세요.';
   }
 
-  if (!password) {
-    errors.password = '비밀번호를 입력해주세요.';
-  } else if (!isValidPassword(password)) {
-    errors.password = '비밀번호는 8자 이상, 특수문자를 포함해야 합니다.';
-  }
+  const passwordError = getPasswordError(password);
+  if (passwordError) errors.password = passwordError;
 
   if (!passwordConfirm) {
     errors.passwordConfirm = '비밀번호 확인을 입력해주세요.';
@@ -65,6 +68,7 @@ export function SignupPage() {
   const [email, setEmail] = useState('');
   const [nickname, setNickname] = useState('');
   const [password, setPassword] = useState('');
+  const [passwordValidationStarted, setPasswordValidationStarted] = useState(false);
   const [passwordConfirm, setPasswordConfirm] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [showPasswordConfirm, setShowPasswordConfirm] = useState(false);
@@ -207,6 +211,7 @@ export function SignupPage() {
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setErrorMessage('');
+    setPasswordValidationStarted(true);
 
     const nextErrors = validateSignupForm(
       email,
@@ -357,10 +362,15 @@ export function SignupPage() {
             <input
               autoComplete="new-password"
               className={fieldErrors.password ? 'is-invalid' : undefined}
+              onBlur={() => {
+                setPasswordValidationStarted(true);
+                setFieldErrors((current) => ({ ...current, password: getPasswordError(password) }));
+              }}
               minLength={8}
               onChange={(event) => {
                 setPassword(event.target.value);
-                setFieldErrors((current) => ({ ...current, password: undefined }));
+                const passwordError = passwordValidationStarted ? getPasswordError(event.target.value) : undefined;
+                setFieldErrors((current) => ({ ...current, password: passwordError }));
               }}
               required
               type={showPassword ? 'text' : 'password'}

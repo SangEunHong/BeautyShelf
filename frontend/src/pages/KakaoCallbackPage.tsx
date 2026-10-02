@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { kakaoCallback } from '../api/authApi';
 import '../styles/public-auth.css';
 import { StatusMessage } from '../components/ui/StatusMessage';
+import { LoginPage } from './LoginPage';
 import { saveAuth } from '../auth/authStore';
 import { consumeKakaoOAuthState } from '../auth/kakaoOAuthState';
 
@@ -11,6 +12,28 @@ export function KakaoCallbackPage() {
   const [searchParams] = useSearchParams();
   const [errorMessage, setErrorMessage] = useState('');
   const handledCallback = useRef(false);
+  const dialogRef = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const preventDismiss = (event: Event) => event.preventDefault();
+    const preventEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') event.preventDefault();
+    };
+    dialog.addEventListener('cancel', preventDismiss);
+    dialog.addEventListener('keydown', preventEscape);
+    dialog.showModal();
+    dialog.focus();
+    return () => {
+      dialog.removeEventListener('cancel', preventDismiss);
+      dialog.removeEventListener('keydown', preventEscape);
+      dialog.close();
+      document.body.style.overflow = previousOverflow;
+    };
+  }, []);
 
   useEffect(() => {
     if (handledCallback.current) {
@@ -62,24 +85,31 @@ export function KakaoCallbackPage() {
   }, [navigate, searchParams]);
 
   return (
-    <main className="public-auth auth-callback figma-shell">
-      <section className="auth-callback__card" aria-labelledby="callback-title">
-        <p className="eyebrow">BeautyShelf</p>
-        <h1 id="callback-title">카카오 로그인</h1>
+    <div className="figma-shell">
+      <LoginPage backgroundOnly />
+      <dialog
+        ref={dialogRef}
+        className="kakao-progress-modal"
+        aria-labelledby="callback-title"
+        aria-describedby="callback-description"
+        tabIndex={-1}
+      >
         {errorMessage ? (
           <>
-            <StatusMessage tone="error">{errorMessage}</StatusMessage>
-            <Link className="button-link" to="/login">
+            <h1 id="callback-title">로그인을 확인해주세요</h1>
+            <div id="callback-description"><StatusMessage tone="error">{errorMessage}</StatusMessage></div>
+            <Link className="ui-button ui-button--primary ui-button--md" to="/login">
               로그인으로 돌아가기
             </Link>
           </>
         ) : (
-          <div className="auth-callback__pending" role="status">
+          <div role="status">
             <span className="auth-callback__spinner" aria-hidden="true" />
-            <p>카카오 계정으로 로그인 중입니다.</p>
+            <h1 id="callback-title">카카오 로그인 중이에요</h1>
+            <p id="callback-description">잠시만 기다려주세요.</p>
           </div>
         )}
-      </section>
-    </main>
+      </dialog>
+    </div>
   );
 }

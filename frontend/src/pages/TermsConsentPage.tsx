@@ -60,17 +60,18 @@ export function TermsConsentPage() {
   }
 
   return (
-    <div className="public-auth public-auth--support figma-shell">
+    <div className="public-auth public-auth--entry terms-consent figma-shell">
     <AuthLayout
       eyebrow="BeautyShelf terms"
       title="True to your beauty routine."
       description="약관 동의를 완료하면 내 화장품 선반과 알림을 바로 확인할 수 있어요."
+      standalone
     >
-      <form className="auth-form auth-form--modern" noValidate onSubmit={handleSubmit}>
+      <form className="auth-form auth-form--modern auth-form--terms" noValidate onSubmit={handleSubmit}>
         <div className="auth-form__header">
           <p className="eyebrow">BeautyShelf</p>
-          <h1>약관 동의</h1>
-          <p>BeautyShelf 이용을 위해 필수 약관에 동의해주세요.</p>
+          <h1>내 선반을 시작하기 전에</h1>
+          <p>BeautyShelf 이용을 위해 아래 약관을 확인해주세요.<br />필수 약관에 동의하면 바로 시작할 수 있어요.</p>
         </div>
 
         <section className="auth-agreements" aria-label="약관 동의">
@@ -80,7 +81,7 @@ export function TermsConsentPage() {
               onChange={(event) => handleAllAgreedChange(event.target.checked)}
               type="checkbox"
             />
-            전체 동의
+            <span><strong>전체 동의</strong><small>선택 항목을 포함한 모든 약관에 동의해요.</small></span>
           </label>
 
           <div className="auth-agreement-list">
@@ -94,9 +95,9 @@ export function TermsConsentPage() {
                   }}
                   type="checkbox"
                 />
-                [필수] 이용약관 동의
+                <span><em className="terms-consent__required">필수</em> 이용약관 동의</span>
               </label>
-              <button onClick={() => setOpenAgreement(openAgreement === 'terms' ? null : 'terms')} type="button">
+              <button aria-label="이용약관 보기" aria-expanded={openAgreement === 'terms'} onClick={() => setOpenAgreement(openAgreement === 'terms' ? null : 'terms')} type="button">
                 보기
               </button>
             </div>
@@ -117,9 +118,9 @@ export function TermsConsentPage() {
                   }}
                   type="checkbox"
                 />
-                [필수] 개인정보 처리방침 동의
+                <span><em className="terms-consent__required">필수</em> 개인정보 처리방침 동의</span>
               </label>
-              <button onClick={() => setOpenAgreement(openAgreement === 'privacy' ? null : 'privacy')} type="button">
+              <button aria-label="개인정보 처리방침 보기" aria-expanded={openAgreement === 'privacy'} onClick={() => setOpenAgreement(openAgreement === 'privacy' ? null : 'privacy')} type="button">
                 보기
               </button>
             </div>
@@ -137,9 +138,11 @@ export function TermsConsentPage() {
                   onChange={(event) => setMarketingAgreed(event.target.checked)}
                   type="checkbox"
                 />
-                [선택] 마케팅 정보 수신 동의
+                <span><em>선택</em> 마케팅 정보 수신 동의</span>
               </label>
               <button
+                aria-label="마케팅 정보 수신 약관 보기"
+                aria-expanded={openAgreement === 'marketing'}
                 onClick={() => setOpenAgreement(openAgreement === 'marketing' ? null : 'marketing')}
                 type="button"
               >
@@ -156,6 +159,8 @@ export function TermsConsentPage() {
 
           {errorMessage && <span className="auth-field-error">{errorMessage}</span>}
         </section>
+
+        <p className="terms-consent__note">선택 항목에 동의하지 않아도 서비스를 이용할 수 있어요.</p>
 
         <Button disabled={submitting} type="submit">
           {submitting ? '처리 중' : '동의하고 계속하기'}

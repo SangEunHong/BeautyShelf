@@ -16,6 +16,9 @@ import { StatusMessage } from '../components/ui/StatusMessage';
 type FieldErrors = Partial<Record<'email' | 'code' | 'newPassword' | 'newPasswordConfirm', string>>;
 
 const PASSWORD_RULE_MESSAGE = '비밀번호는 8자 이상, 특수문자를 포함해야 합니다.';
+// Display only: the send response has no expiry; the current server policy is 5 minutes.
+// Verification validity is always decided by the server.
+const CODE_DISPLAY_TTL_SECONDS = 5 * 60;
 
 function isEmail(value: string) {
   return value.includes('@');
@@ -59,6 +62,8 @@ export function FindPasswordPage() {
   const [codeSent, setCodeSent] = useState(false);
   const [verified, setVerified] = useState(false);
   const [resendSeconds, setResendSeconds] = useState(0);
+  const [codeExpiresAt, setCodeExpiresAt] = useState<number | null>(null);
+  const [codeNow, setCodeNow] = useState(() => Date.now());
   const [newPassword, setNewPassword] = useState('');
   const [newPasswordConfirm, setNewPasswordConfirm] = useState('');
   const [showNewPassword, setShowNewPassword] = useState(false);
@@ -81,12 +86,26 @@ export function FindPasswordPage() {
     return () => window.clearInterval(timer);
   }, [resendSeconds]);
 
+  useEffect(() => {
+    if (codeExpiresAt === null || verified) return;
+    const timer = window.setInterval(() => {
+      const now = Date.now();
+      setCodeNow(now);
+      if (now >= codeExpiresAt) window.clearInterval(timer);
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [codeExpiresAt, verified]);
+
+  const codeSeconds = codeExpiresAt === null ? 0 : Math.max(0, Math.ceil((codeExpiresAt - codeNow) / 1000));
+  const codeTime = `${String(Math.floor(codeSeconds / 60)).padStart(2, '0')}:${String(codeSeconds % 60).padStart(2, '0')}`;
+
   function resetVerificationState() {
     setCode('');
     setResetToken('');
     setCodeSent(false);
     setVerified(false);
     setResendSeconds(0);
+    setCodeExpiresAt(null);
     setNewPassword('');
     setNewPasswordConfirm('');
   }
@@ -109,6 +128,9 @@ export function FindPasswordPage() {
       const response = await sendPasswordResetCode({ email: trimmedEmail });
       setCodeSent(true);
       setResendSeconds(60);
+      const now = Date.now();
+      setCodeNow(now);
+      setCodeExpiresAt(now + CODE_DISPLAY_TTL_SECONDS * 1000);
       setMessage(response.message || '인증번호를 발송했습니다.');
     } catch (error) {
       setErrorMessage(getPasswordResetErrorMessage(error, 'send'));
@@ -244,6 +266,12 @@ export function FindPasswordPage() {
               </button>
             </span>
             {fieldErrors.code && <span className="auth-field-error">{fieldErrors.code}</span>}
+            {codeExpiresAt !== null && (
+              <span className="email-verification__status">인증번호 유효시간 {codeTime}</span>
+            )}
+            {codeExpiresAt !== null && codeSeconds === 0 && (
+              <span className="auth-field-error" role="status">인증번호 유효시간이 만료되었습니다. 인증번호를 재전송해주세요.</span>
+            )}
           </label>
         )}
 

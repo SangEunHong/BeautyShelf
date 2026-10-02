@@ -28,7 +28,7 @@ function validateLoginForm(email: string, password: string) {
   return errors;
 }
 
-export function LoginPage() {
+export function LoginPage({ backgroundOnly = false }: { backgroundOnly?: boolean }) {
   const navigate = useNavigate();
   const location = useLocation();
   const [email, setEmail] = useState('');
@@ -46,12 +46,14 @@ export function LoginPage() {
     : '';
 
   useEffect(() => {
+    // The callback reuses this page only as an inert modal backdrop.
+    if (backgroundOnly) return;
     const storedNotice = sessionStorage.getItem('beautyshelf.authNotice');
     if (storedNotice) {
       setAuthNotice(storedNotice);
       sessionStorage.removeItem('beautyshelf.authNotice');
     }
-  }, []);
+  }, [backgroundOnly]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

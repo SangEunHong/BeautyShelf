@@ -24,6 +24,58 @@
 }
 
 /* Shared controls only: no domain card selectors or page typography overrides. */
+.figma-shell .ui-empty-state--welcome {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(180px, .7fr);
+  grid-template-rows: auto auto auto;
+  align-content: center;
+  align-items: start;
+  justify-items: start;
+  width: 100%;
+  max-width: none;
+  min-height: 390px;
+  margin: 16px 0 0;
+  padding: clamp(28px, 4vw, 56px);
+  column-gap: 32px;
+  row-gap: 0;
+  border: 1px solid color-mix(in srgb, var(--ui-primary-soft) 65%, var(--ui-border-soft));
+  border-radius: var(--ui-card-radius);
+  background: linear-gradient(115deg, var(--ui-surface) 35%, #f7f3fa);
+  box-shadow: 0 2px 8px rgb(44 27 16 / 2%);
+  font-family: var(--ui-font);
+  text-align: left;
+}
+.figma-shell .ui-empty-state--welcome .ui-empty-state__icon {
+  grid-column: 2;
+  grid-row: 1 / 4;
+  align-self: center;
+  justify-self: center;
+  width: min(100%, 300px);
+  height: auto;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--ui-primary);
+  box-shadow: none;
+}
+.figma-shell .ui-empty-state--welcome .ui-empty-state__icon > svg { display: block; width: 100%; height: auto; }
+.figma-shell .ui-empty-state--welcome .ui-empty-state__content { grid-column: 1; grid-row: 1; display: grid; justify-items: start; gap: 16px; max-width: 420px; }
+.figma-shell .ui-empty-state--welcome h2 { margin: 0; color: var(--ui-text); font-size: clamp(23px, 2.2vw, 30px); font-weight: 700; line-height: 1.5; letter-spacing: -.04em; word-break: keep-all; }
+.figma-shell .ui-empty-state--welcome .welcome-eyebrow { display: block; margin-bottom: 16px; font-size: 10px; font-weight: 600; letter-spacing: .14em; line-height: 1.5; color: var(--ui-primary); }
+.figma-shell .ui-empty-state--welcome .ui-empty-state__content p { max-width: 380px; margin: 0; color: var(--ui-muted); font-size: 14px; line-height: 1.9; word-break: keep-all; }
+.figma-shell .ui-empty-state--welcome .ui-empty-state__action { grid-column: 1; grid-row: 2; margin-top: 28px; max-width: 100%; }
+.figma-shell .ui-empty-state--welcome .ui-button { display: inline-flex; align-items: center; justify-content: center; min-height: 46px; padding: 12px 20px; gap: 8px; font-size: 14px; text-decoration: none; }
+.figma-shell .ui-empty-state--welcome .ui-button .app-icon { flex: 0 0 20px; width: 20px; height: 20px; }
+.figma-shell .ui-empty-state--welcome .ui-empty-state__helper { grid-column: 1; grid-row: 3; margin: 14px 0 0; max-width: 380px; font-size: 11px; line-height: 1.7; color: var(--ui-muted); word-break: keep-all; }
+@media (max-width: 639px) {
+  .figma-shell .ui-empty-state--welcome { grid-template-columns: minmax(0, 1fr); justify-items: center; padding: 28px 24px 32px; text-align: center; }
+  .figma-shell .ui-empty-state--welcome .ui-empty-state__icon { grid-column: 1; grid-row: 1; width: 168px; margin-bottom: 20px; }
+  .figma-shell .ui-empty-state--welcome .ui-empty-state__content { grid-row: 2; justify-items: center; gap: 12px; }
+  .figma-shell .ui-empty-state--welcome .welcome-eyebrow { margin-bottom: 12px; }
+  .figma-shell .ui-empty-state--welcome .ui-empty-state__action { grid-row: 3; margin-top: 24px; }
+  .figma-shell .ui-empty-state--welcome .ui-empty-state__helper { grid-row: 4; }
+}
 .figma-shell .ui-button {
   border-radius: var(--ui-radius);
   box-shadow: var(--ui-shadow);

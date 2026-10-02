@@ -133,12 +133,30 @@ export function DashboardPage() {
       {loadState === 'success' && dashboard && (
         isDashboardCompletelyEmpty ? (
           <EmptyState
-            action={<Link className="ui-button ui-button--primary ui-button--md" to="/products/new">첫 제품 등록하기</Link>}
-            className="ui-empty-state--overview"
-            description="제품을 등록하면 사용기한과 우선 사용 순서를 한눈에 확인할 수 있어요."
-            helperText="유통기한과 개봉일을 기준으로 자동 계산됩니다."
-            icon={<span className="ui-empty-state__product-icon" />}
-            title="아직 등록된 제품이 없어요"
+            action={<Link className="ui-button ui-button--primary ui-button--md" to="/products/new"><AppIcon name="plus" />첫 제품 등록하기</Link>}
+            className="ui-empty-state--welcome"
+            description="언제까지 쓸 수 있는지, 어떤 제품부터 써야 할지. 자주 쓰는 화장품 하나부터 차근차근 정리해보세요."
+            helperText="유통기한과 개봉일을 기준으로 사용기한을 계산해요."
+            icon={
+              <svg viewBox="0 0 300 260" fill="none" focusable="false">
+                <path d="M40 222V121a110 110 0 0 1 220 0v101" fill="currentColor" opacity=".07" />
+                <ellipse cx="150" cy="226" rx="120" ry="9" fill="currentColor" opacity=".07" />
+                <path d="M27 219h246" stroke="currentColor" strokeOpacity=".3" strokeWidth="2" strokeLinecap="round" />
+                <rect x="58" y="111" width="56" height="106" rx="12" fill="#fff" stroke="currentColor" strokeOpacity=".35" strokeWidth="2" />
+                <rect x="68" y="89" width="36" height="24" rx="5" fill="#d4c7e6" />
+                <path d="M77 89V75h35" stroke="currentColor" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" />
+                <rect x="69" y="146" width="34" height="40" rx="4" fill="#ede8f7" />
+                <path d="M78 158h16m-16 8h11" stroke="currentColor" strokeOpacity=".5" strokeWidth="2" strokeLinecap="round" />
+                <path d="m144 102 5 105a10 10 0 0 0 10 10h29a10 10 0 0 0 10-10l5-105Z" fill="#e9e1f2" stroke="currentColor" strokeOpacity=".35" strokeWidth="2" />
+                <path d="M147 110h53m-44 92h35" stroke="currentColor" strokeOpacity=".25" strokeWidth="2" />
+                <path d="M162 147h23m-19 9h15" stroke="currentColor" strokeOpacity=".5" strokeWidth="2" strokeLinecap="round" />
+                <rect x="210" y="174" width="47" height="43" rx="9" fill="#fff" stroke="currentColor" strokeOpacity=".35" strokeWidth="2" />
+                <rect x="207" y="165" width="53" height="14" rx="5" fill="#c7b5dc" />
+                <path d="m227 64 3 9 9 3-9 3-3 9-3-9-9-3 9-3Z" fill="currentColor" opacity=".6" />
+                <circle cx="124" cy="57" r="3" fill="currentColor" opacity=".3" />
+              </svg>
+            }
+            title={<><span className="welcome-eyebrow">MY BEAUTY SHELF</span>첫 제품으로 시작하는<br />나만의 화장품 선반</>}
           />
         ) : (
           <>

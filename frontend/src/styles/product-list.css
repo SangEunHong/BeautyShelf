@@ -56,9 +56,10 @@
   overflow-x: auto;
   border-radius: var(--ui-radius);
   background: var(--ui-border-soft);
-  scrollbar-width: thin;
+  scrollbar-width: none;
   margin: 0;
 }
+.product-list-page__filters::-webkit-scrollbar { display: none; }
 .product-list-page__filters .ui-filter-chip {
   flex: 0 0 auto;
   min-height: 32px;
@@ -481,26 +482,41 @@ button.catalog-card__deadline {
   .product-list-page__add:hover > span { background: var(--ui-primary-soft); }
 }
 
+/* Give filters their own row before the sidebar makes the desktop toolbar cramped. */
+@media (max-width: 1439px) {
+  .product-list-page__toolbar { grid-template-columns: minmax(0, 1fr) auto; }
+  .product-list-page__search,
+  .product-list-page .product-list-page__filters { grid-column: 1 / -1; }
+  .product-list-page .product-list-page__filters {
+    flex-wrap: wrap;
+    height: auto;
+    min-height: 38px;
+    gap: 6px;
+    overflow: visible;
+  }
+  .product-list-page__selects { grid-column: 1; min-width: 0; flex-wrap: wrap; }
+  .product-list-page__count { grid-column: 2; justify-self: end; }
+}
+
 @media (max-width: 1279px) {
-  .product-list-page__toolbar { grid-template-columns: minmax(220px, 300px) minmax(0, 1fr) auto; }
-  .product-list-page__filters { grid-column: 2 / -1; }
-  .product-list-page__selects { grid-column: 1 / 3; }
-  .product-list-page__count { grid-column: 3; justify-self: end; }
   .product-list-page__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @media (max-width: 639px) {
   .figma-shell .app-layout__content > .page.product-list-page { padding: 24px 16px; }
-  .product-list-page__toolbar { grid-template-columns: minmax(0, 1fr) auto; gap: 10px; }
-  .product-list-page__search,
-  .product-list-page__filters { grid-column: 1 / -1; }
-  .product-list-page__selects { grid-column: 1; min-width: 0; overflow-x: auto; }
-  .product-list-page__selects select { min-width: max-content; }
-  .product-list-page__count { grid-column: 2; }
+  .product-list-page__selects { grid-column: 1 / -1; }
+  .product-list-page__count { grid-column: 1 / -1; }
   .product-list-page__grid { grid-template-columns: minmax(0, 1fr); }
   .product-list-page__add { min-height: 160px; }
   .product-list-decision-modal { padding: calc(var(--ui-space) * 3); }
   .product-list-decision-modal__actions .ui-button { flex: 1; }
+}
+
+@media (max-width: 479px) {
+  .product-list-page .product-list-page__filters {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
