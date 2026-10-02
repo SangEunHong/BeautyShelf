@@ -50,6 +50,12 @@ app:
       api-key: ${RESEND_API_KEY:}
       from-name: ${RESEND_FROM_NAME:BeautyShelf}
       from-email: ${RESEND_FROM_EMAIL:}
+    gmail-api:
+      client-id: ${GMAIL_CLIENT_ID:}
+      client-secret: ${GMAIL_CLIENT_SECRET:}
+      refresh-token: ${GMAIL_REFRESH_TOKEN:}
+      from-email: ${GMAIL_FROM_EMAIL:}
+      from-name: ${GMAIL_FROM_NAME:BeautyShelf}
 
 logging:
   level:
