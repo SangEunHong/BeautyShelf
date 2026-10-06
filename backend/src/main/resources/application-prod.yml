@@ -44,12 +44,7 @@ app:
   web:
     app-url: ${WEB_APP_URL}
   email-verification:
-    provider: ${EMAIL_PROVIDER:resend}
     log-code: false
-    resend:
-      api-key: ${RESEND_API_KEY:}
-      from-name: ${RESEND_FROM_NAME:BeautyShelf}
-      from-email: ${RESEND_FROM_EMAIL:}
     gmail-api:
       client-id: ${GMAIL_CLIENT_ID:}
       client-secret: ${GMAIL_CLIENT_SECRET:}

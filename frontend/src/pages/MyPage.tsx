@@ -342,6 +342,8 @@ export function MyPage() {
           </div>
 
           <dl className="account-summary">
+            {profile.name && <div><dt>이름</dt><dd>{profile.name}</dd></div>}
+            {profile.gender && <div><dt>성별</dt><dd>{profile.gender === 'MALE' ? '남성' : '여성'}</dd></div>}
             <div>
               <dt>이메일</dt>
               <dd title={profile.email}>{profile.email}</dd>

@@ -106,6 +106,27 @@ public class KakaoAuthServiceTest {
     }
 
     @Test
+    public void newKakaoUserWithTakenNicknameGetsUniqueFallbackWithoutChangingLoginFlow() {
+        when(kakaoOAuthClient.requestToken("code", "http://localhost:5173/auth/kakao/callback"))
+            .thenReturn(new KakaoTokenResponse("kakao-token", "bearer", 3600L, null));
+        when(kakaoOAuthClient.requestUserInfo("kakao-token"))
+            .thenReturn(new KakaoUserInfo("12345", "new@example.com", "Taken", true, true));
+        when(socialAccountRepository.findByProviderAndProviderUserId(SocialProvider.KAKAO, "12345"))
+            .thenReturn(Optional.empty());
+        when(userRepository.findByEmail("new@example.com")).thenReturn(Optional.empty());
+        when(userRepository.existsByNickname("Taken")).thenReturn(true);
+        when(passwordEncoder.encode(anyString())).thenReturn("encoded");
+        when(userRepository.save(any(User.class))).thenAnswer(invocation -> withId(invocation.getArgument(0), 10L));
+        when(socialAccountRepository.save(any(SocialAccount.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(jwtTokenProvider.createToken(10L, "new@example.com", 0L)).thenReturn("jwt");
+
+        LoginResponse response = kakaoAuthService.loginWithCode("code").login();
+
+        assertThat(response.accessToken()).isEqualTo("jwt");
+        assertThat(response.user().nickname()).startsWith("Kakao User ").isNotEqualTo("Taken");
+    }
+
+    @Test
     public void loginWithCodeUsesExistingSocialAccount() {
         User user = withId(new User("linked@example.com", "pw", "Linked", LoginType.LOCAL), 20L);
         user.updatePassword("new-hash");

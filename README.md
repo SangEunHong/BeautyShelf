@@ -179,7 +179,7 @@ D-Day = 권장 사용기한 - 오늘
 | Frontend | React 18.3, TypeScript 5.6, React Router 6 | SPA 화면과 보호 라우트를 구성합니다. |
 | Build | Gradle, Vite 5.4, npm | Backend jar와 Frontend dist를 빌드합니다. |
 | External API | Kakao OAuth, Image Search, Chatbot | 로그인, 이미지 후보와 챗봇을 제공합니다. |
-| Email | JavaMailSender, Resend HTTPS API | local SMTP와 운영 이메일 발송을 분리합니다. |
+| Email | Gmail API | 인증 메일을 HTTPS API로 발송합니다. |
 | API Docs | springdoc OpenAPI 2.6 | 개발 환경에서 Swagger UI를 제공합니다. |
 | Test | JUnit 5, Spring Boot Test, Security Test | 서비스, 보안과 migration을 검증합니다. |
 | Deployment | Docker, Railway, Vercel | Java 21 container와 React SPA 배포를 구성합니다. |
@@ -195,7 +195,7 @@ flowchart LR
     Backend --> Security["Spring Security"]
     Backend --> Database[("MySQL")]
     Backend --> Kakao["Kakao OAuth / Image / Chatbot"]
-    Backend --> Mail["SMTP / Resend"]
+    Backend --> Mail["Gmail API"]
     Scheduler["Notification Scheduler"] --> Database
 ```
 
@@ -274,7 +274,7 @@ BeautyShelf/
 - Node.js와 npm
 - MySQL
 - Kakao 기능을 사용할 경우 Kakao REST API Key와 Client Secret
-- local 이메일 인증을 사용할 경우 SMTP 계정
+- 이메일 인증을 사용할 경우 Gmail API OAuth 설정
 
 ### 저장소와 데이터베이스
 
@@ -297,7 +297,7 @@ CREATE DATABASE beautyshelf
 Copy-Item backend/config/application-secret.yml.example backend/config/application-secret.yml
 ```
 
-`application-secret.yml`에 local DB, JWT, 계정 탈퇴 HMAC, Kakao와 SMTP 값을 입력합니다.
+`application-secret.yml`에 local DB, JWT, 계정 탈퇴 HMAC, Kakao와 Gmail API 설정을 입력합니다.
 
 ### Backend 실행
 
@@ -341,10 +341,8 @@ Frontend는 기본 Vite 주소인 `http://localhost:5173`에서 실행합니다.
 | `KAKAO_REST_API_KEY`, `KAKAO_CLIENT_SECRET` | Kakao OAuth와 이미지 검색에 사용합니다. |
 | `KAKAO_REDIRECT_URI` | Kakao callback 주소를 설정합니다. |
 | `KAKAO_CHATBOT_CHANNEL_URL` | 챗봇 채널 주소를 설정합니다. |
-| `EMAIL_PROVIDER` | local 기본 `smtp`, 운영 기본 `resend`를 선택합니다. |
-| `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD` | SMTP 연결에 사용합니다. |
-| `MAIL_FROM`, `MAIL_FROM_NAME` | SMTP 발신 정보를 설정합니다. |
-| `RESEND_API_KEY`, `RESEND_FROM_EMAIL`, `RESEND_FROM_NAME` | Resend 발송에 사용합니다. |
+| `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, `GMAIL_REFRESH_TOKEN` | Gmail API OAuth 인증에 사용합니다. |
+| `GMAIL_FROM_EMAIL`, `GMAIL_FROM_NAME` | Gmail API 발신 정보를 설정합니다. |
 | `EMAIL_VERIFICATION_SIGNUP_VALID_MINUTES` | 인증 완료 후 가입 허용시간을 설정하며 기본값은 30분입니다. |
 | `ADMIN_BOOTSTRAP_ENABLED`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` | 초기 관리자 생성을 설정합니다. |
 | `VITE_API_BASE_URL` | 브라우저가 호출할 Backend 주소를 설정합니다. |
@@ -418,9 +416,9 @@ Railway에서 이미지 검색 client의 운영 생성자와 테스트 생성자
 
 품질 기준을 모두 하드 필터로 사용하면서 정상 쇼핑몰 결과까지 제거됐습니다. 보안 조건은 하드 제외로 유지하고 신뢰도·크기·비율은 STRICT, BALANCED, RECOVERY 단계와 점수로 분리했습니다.
 
-### Railway SMTP 지연
+### Railway 메일 발송
 
-운영 환경에서 SMTP 연결 대기 후 이메일 인증 요청이 실패했습니다. `EmailSender` 인터페이스로 local SMTP와 운영 Resend HTTPS API를 분리하고 명시적 timeout을 적용했습니다.
+운영 환경에서 SMTP 연결 대기 후 이메일 인증 요청이 실패한 이력이 있습니다. 현재는 `EmailSender` 인터페이스의 Gmail API 구현체를 사용하며 HTTP 연결·응답 timeout을 적용합니다.
 
 ### 챗봇 연결 안내 중복
 
@@ -458,5 +456,5 @@ Railway에서 이미지 검색 client의 운영 생성자와 테스트 생성자
 
 - `backend/config/application-secret.yml`, `.env*`, private key와 인증서는 Git에 포함하지 않습니다.
 - 실제 비밀값 대신 `application-secret.yml.example`과 `.env.example`을 사용합니다.
-- Kakao Client Secret, JWT Secret, DB 비밀번호와 Resend API Key는 Backend 환경에만 저장합니다.
+- Kakao Client Secret, JWT Secret, DB 비밀번호와 Gmail OAuth 비밀값은 Backend 환경에만 저장합니다.
 - 외부 이미지 주소는 SSRF와 Content-Type 검증을 통과한 경우에만 등록합니다.

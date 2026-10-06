@@ -177,7 +177,7 @@ export function LoginPage({ backgroundOnly = false }: { backgroundOnly?: boolean
         </Button>
 
         <p className="auth-link auth-link-group auth-link-group--account">
-          <Link to="/find-id">아이디 찾기</Link>
+          <Link to="/find-id">이메일 찾기</Link>
           <span aria-hidden="true">·</span>
           <Link to="/find-password">비밀번호 찾기</Link>
         </p>

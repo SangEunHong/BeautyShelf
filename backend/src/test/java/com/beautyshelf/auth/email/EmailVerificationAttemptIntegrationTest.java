@@ -102,6 +102,51 @@ class EmailVerificationAttemptIntegrationTest {
     }
 
     @Test
+    void emailLookupUsesSeparatePurposeAndPersistsFiveFailures() {
+        saveCode(EMAIL, EmailVerificationPurpose.EMAIL_LOOKUP);
+        for (int count = 1; count <= 5; count++) {
+            assertThatThrownBy(() -> service.verifyEmailLookupCode(EMAIL, "000000"))
+                .isInstanceOf(IllegalArgumentException.class);
+            assertThat(attempts(EMAIL, EmailVerificationPurpose.EMAIL_LOOKUP)).isEqualTo(count);
+        }
+        assertThatThrownBy(() -> service.verifyEmailLookupCode(EMAIL, CODE))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("확인 횟수를 초과");
+    }
+
+    @Test
+    void signupCodeCannotVerifyEmailLookupPurpose() {
+        saveCode(EMAIL, EmailVerificationPurpose.SIGNUP);
+        assertThatThrownBy(() -> service.verifyEmailLookupCode(EMAIL, CODE))
+            .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void emailLookupCodeIsSingleUseAndExpiresAtExistingFiveMinuteBoundary() {
+        saveCode(EMAIL, EmailVerificationPurpose.EMAIL_LOOKUP);
+        Long codeId = service.verifyEmailLookupCode(EMAIL, CODE).getId();
+        service.consumeEmailLookupVerification(EMAIL, codeId);
+        assertThatThrownBy(() -> service.verifyEmailLookupCode(EMAIL, CODE))
+            .isInstanceOf(IllegalArgumentException.class);
+
+        repository.deleteAll();
+        saveCode(EMAIL, EmailVerificationPurpose.EMAIL_LOOKUP);
+        clock.advanceSeconds(301);
+        assertThatThrownBy(() -> service.verifyEmailLookupCode(EMAIL, CODE))
+            .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("만료");
+    }
+
+    @Test
+    void emailLookupResendKeepsExistingCooldown() {
+        service.sendEmailLookupCode(EMAIL);
+        assertThatThrownBy(() -> service.sendEmailLookupCode(EMAIL))
+            .isInstanceOf(EmailVerificationException.class)
+            .hasMessageContaining("다시 인증번호");
+        assertThat(repository.findAllByEmailAndPurposeAndUsedFalse(EMAIL, EmailVerificationPurpose.EMAIL_LOOKUP))
+            .hasSize(1);
+    }
+
+    @Test
     void consecutiveFailuresReachConfiguredLimitAndBlockEvenCorrectCode() {
         saveCode(EMAIL, EmailVerificationPurpose.SIGNUP);
         for (int count = 1; count <= 5; count++) {

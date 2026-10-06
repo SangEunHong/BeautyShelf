@@ -21,7 +21,7 @@ BeautyShelf는 화장품의 유통기한, 개봉 후 사용기한, 실제 보유
 ## 현재 완료 기능
 
 - 일반 회원가입·로그인, JWT 인증, Kakao OAuth 로그인과 계정 연결
-- 이메일 인증, 비밀번호 찾기·재설정, SMTP/Resend 메일 공급자 선택
+- 이메일 인증, 비밀번호 찾기·재설정, Gmail API 메일 발송
 - 사용자 정보·약관·알림 설정·계정 탈퇴와 관리자 기능
 - Category, Product, ProductUnit, 상태 이력과 AcquisitionEvent 도메인
 - 유통기한·개봉일·개봉 후 사용기한·D-Day 계산
@@ -48,7 +48,7 @@ Kakao 이미지 검색 결과가 지나치게 줄어드는 문제를 해결하�
 2. `StatisticsMySqlIntegrationTest`의 기대 Flyway 버전이 V22와 일치하는지 점검해야 합니다.
 3. 프론트엔드 자동 테스트 스크립트가 없습니다.
 4. 외부 이미지 URL은 원본 사이트의 삭제·차단에 영향을 받습니다.
-5. Kakao, Resend, Railway, Vercel 연동은 staging 실제 환경변수로 smoke test가 필요합니다.
+5. Kakao, Gmail API, Railway, Vercel 연동은 staging 실제 환경변수로 smoke test가 필요합니다.
 6. 프론트 lint는 오류 없이 통과하지만 `NotificationContext.tsx:97` Fast Refresh 경고 1건이 있습니다.
 
 ## 다음 작업 5개
@@ -57,7 +57,7 @@ Kakao 이미지 검색 결과가 지나치게 줄어드는 문제를 해결하�
 2. 백엔드 테스트·빌드와 프론트 lint·빌드를 다시 실행한 뒤 이미지 검색 변경을 기능 단위로 정리합니다.
 3. 이메일 인증 code 5분과 가입 허용 30분 정책을 분리하고 재사용·동시 요청 테스트를 보강합니다.
 4. Flyway V22 기준 MySQL 통합 테스트를 최신화합니다.
-5. staging에서 Kakao 로그인, Resend, 이미지 검색, CORS, health check를 검증합니다.
+5. staging에서 Kakao 로그인, Gmail API, 이미지 검색, CORS, health check를 검증합니다.
 
 ## 실행 명령
 

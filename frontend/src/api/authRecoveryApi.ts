@@ -1,8 +1,11 @@
-import { postApi, postPublicApi } from './client';
+import { postPublicApi } from './client';
 
 export type FindIdRequest = {
+  name: string;
   nickname: string;
 };
+
+export type EmailLookupVerifyRequest = FindIdRequest & { code: string };
 
 export type FindIdResponse = {
   maskedEmails: string[];
@@ -39,7 +42,15 @@ export type EmailVerificationResponse = {
 };
 
 export function findId(request: FindIdRequest) {
-  return postApi<FindIdResponse, FindIdRequest>('/api/auth/find-id', request);
+  return postPublicApi<FindIdResponse, FindIdRequest>('/api/auth/find-id', request);
+}
+
+export function sendEmailLookupCode(request: FindIdRequest) {
+  return postPublicApi<EmailVerificationResponse, FindIdRequest>('/api/auth/find-id/code/send', request);
+}
+
+export function verifyEmailLookupCode(request: EmailLookupVerifyRequest) {
+  return postPublicApi<{ email: string }, EmailLookupVerifyRequest>('/api/auth/find-id/code/verify', request);
 }
 
 /** @deprecated The code-based flow should be used by new callers. */

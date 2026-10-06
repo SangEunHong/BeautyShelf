@@ -12,6 +12,8 @@ export type UserProfile = {
   userId: number;
   email: string;
   nickname: string;
+  name: string | null;
+  gender: 'MALE' | 'FEMALE' | null;
   loginType: LoginType;
   kakaoLinked: boolean;
   chatbotLinked: boolean;

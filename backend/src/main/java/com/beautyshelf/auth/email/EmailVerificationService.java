@@ -170,6 +170,44 @@ public class EmailVerificationService {
     }
 
     @Transactional
+    public EmailVerificationResponse sendEmailLookupCode(String email) {
+        String normalizedEmail = normalizeEmail(email);
+        LocalDateTime current = now();
+        if (emailVerificationCodeRepository.existsByEmailAndPurposeAndCreatedAtAfter(
+            normalizedEmail, EmailVerificationPurpose.EMAIL_LOOKUP, resendNow().minusSeconds(resendSeconds)
+        )) {
+            throw new EmailVerificationException(
+                "EMAIL_VERIFICATION_RESEND_TOO_SOON", "잠시 후 다시 인증번호를 요청해주세요."
+            );
+        }
+        emailVerificationCodeRepository
+            .findAllByEmailAndPurposeAndUsedFalse(normalizedEmail, EmailVerificationPurpose.EMAIL_LOOKUP)
+            .forEach(verificationCode -> verificationCode.markUsed(current));
+        String code = createCode();
+        sendOrLogCode(normalizedEmail, code, "이메일 찾기 인증번호", "이메일 찾기 인증번호는 ");
+        emailVerificationCodeRepository.save(new EmailVerificationCode(
+            normalizedEmail, TokenHashUtil.sha256(code), EmailVerificationPurpose.EMAIL_LOOKUP,
+            resendNow(), current.plusMinutes(expirationMinutes)
+        ));
+        return new EmailVerificationResponse(false, "등록된 이메일로 인증번호를 보냈습니다.");
+    }
+
+    public EmailVerificationCode verifyEmailLookupCode(String email, String code) {
+        return verifyCode(new EmailVerificationVerifyRequest(email, code), EmailVerificationPurpose.EMAIL_LOOKUP);
+    }
+
+    @Transactional
+    public void consumeEmailLookupVerification(String email, Long codeId) {
+        EmailVerificationCode verificationCode = emailVerificationCodeRepository
+            .findByIdAndEmailAndPurpose(codeId, normalizeEmail(email), EmailVerificationPurpose.EMAIL_LOOKUP)
+            .orElseThrow(() -> new IllegalArgumentException("이메일 인증을 다시 진행해주세요."));
+        if (!verificationCode.isVerified() || verificationCode.isUsed() || verificationCode.isExpired(now())) {
+            throw new IllegalArgumentException("이메일 인증을 다시 진행해주세요.");
+        }
+        verificationCode.markUsed(now());
+    }
+
+    @Transactional
     public Long sendAccountLinkCode(String email) {
         String normalizedEmail = normalizeEmail(email);
         LocalDateTime current = now();

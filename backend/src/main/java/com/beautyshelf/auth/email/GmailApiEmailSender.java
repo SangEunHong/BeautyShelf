@@ -16,7 +16,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
@@ -28,7 +27,6 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
 @Component
-@ConditionalOnProperty(name = "app.email-verification.provider", havingValue = "gmail-api")
 public class GmailApiEmailSender implements EmailSender {
 
     private static final Logger log = LoggerFactory.getLogger(GmailApiEmailSender.class);
@@ -173,16 +171,16 @@ public class GmailApiEmailSender implements EmailSender {
         String fromEmail
     ) {
         if (!StringUtils.hasText(clientId)) {
-            throw new IllegalStateException("GMAIL_CLIENT_ID is required when EMAIL_PROVIDER=gmail-api");
+            throw new IllegalStateException("GMAIL_CLIENT_ID is required for Gmail API email delivery");
         }
         if (!StringUtils.hasText(clientSecret)) {
-            throw new IllegalStateException("GMAIL_CLIENT_SECRET is required when EMAIL_PROVIDER=gmail-api");
+            throw new IllegalStateException("GMAIL_CLIENT_SECRET is required for Gmail API email delivery");
         }
         if (!StringUtils.hasText(refreshToken)) {
-            throw new IllegalStateException("GMAIL_REFRESH_TOKEN is required when EMAIL_PROVIDER=gmail-api");
+            throw new IllegalStateException("GMAIL_REFRESH_TOKEN is required for Gmail API email delivery");
         }
         if (!StringUtils.hasText(fromEmail)) {
-            throw new IllegalStateException("GMAIL_FROM_EMAIL is required when EMAIL_PROVIDER=gmail-api");
+            throw new IllegalStateException("GMAIL_FROM_EMAIL is required for Gmail API email delivery");
         }
         try {
             new InternetAddress(fromEmail, true).validate();

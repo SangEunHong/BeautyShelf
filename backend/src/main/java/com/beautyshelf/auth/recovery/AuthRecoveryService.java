@@ -8,6 +8,7 @@ import com.beautyshelf.auth.email.EmailVerificationVerifyRequest;
 import com.beautyshelf.user.LoginType;
 import com.beautyshelf.user.User;
 import com.beautyshelf.user.UserRepository;
+import com.beautyshelf.user.UserStatus;
 import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.LocalDateTime;
@@ -51,14 +52,38 @@ public class AuthRecoveryService {
 
     @Transactional(readOnly = true)
     public FindIdResponse findId(FindIdRequest request) {
-        List<String> maskedEmails = userRepository.findAllByNickname(request.nickname().trim())
+        List<String> maskedEmails = userRepository.findAllByNameAndNickname(request.name().trim(), request.nickname().trim())
             .stream()
+            .filter(user -> user.getStatus() == UserStatus.ACTIVE)
             .map(User::getEmail)
             .map(EmailMaskingUtil::mask)
             .toList();
 
         String message = maskedEmails.isEmpty() ? FIND_ID_EMPTY_MESSAGE : FIND_ID_SUCCESS_MESSAGE;
         return new FindIdResponse(maskedEmails, message);
+    }
+
+    @Transactional
+    public EmailVerificationResponse sendEmailLookupCode(FindIdRequest request) {
+        User user = findEmailLookupUser(request);
+        return emailVerificationService.sendEmailLookupCode(user.getEmail());
+    }
+
+    @Transactional
+    public EmailLookupVerifiedResponse verifyEmailLookupCode(EmailLookupVerifyRequest request) {
+        User user = findEmailLookupUser(new FindIdRequest(request.name(), request.nickname()));
+        EmailVerificationCode verified = emailVerificationService.verifyEmailLookupCode(user.getEmail(), request.code());
+        emailVerificationService.consumeEmailLookupVerification(user.getEmail(), verified.getId());
+        return new EmailLookupVerifiedResponse(user.getEmail());
+    }
+
+    private User findEmailLookupUser(FindIdRequest request) {
+        List<User> users = userRepository.findAllByNameAndNickname(request.name().trim(), request.nickname().trim())
+            .stream().filter(user -> user.getStatus() == UserStatus.ACTIVE).toList();
+        if (users.size() != 1) {
+            throw new IllegalArgumentException("일치하는 회원 정보를 찾을 수 없습니다.");
+        }
+        return users.get(0);
     }
 
     /** Kept for clients that have not moved to the code endpoint yet. */

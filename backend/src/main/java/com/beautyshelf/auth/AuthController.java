@@ -12,6 +12,7 @@ import com.beautyshelf.user.UserResponse;
 import jakarta.validation.Valid;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -35,6 +36,15 @@ public class AuthController {
     public ApiResponse<UserResponse> signup(@Valid @RequestBody SignupRequest request, HttpServletRequest servletRequest) {
         authRateLimiter.signup(servletRequest.getRemoteAddr());
         return ApiResponse.ok(authService.signup(request));
+    }
+
+    @GetMapping("/check-nickname")
+    public ApiResponse<NicknameAvailabilityResponse> checkNickname(
+        @RequestParam String nickname,
+        HttpServletRequest servletRequest
+    ) {
+        authRateLimiter.findId(nickname, servletRequest.getRemoteAddr());
+        return ApiResponse.ok(authService.checkNickname(nickname));
     }
 
     @PostMapping("/login")

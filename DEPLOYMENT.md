@@ -82,12 +82,11 @@ TCP proxy URL. Flyway runs at startup and JPA uses `ddl-auto=validate`.
 | `KAKAO_REDIRECT_URI` | Railway backend | No | Frontend callback URL | `https://your-frontend.vercel.app/auth/kakao/callback` | Yes |
 | `NAVER_CLIENT_ID` | Railway backend | Deprecated sensitive | Legacy image search; remove after Kakao search validation | `[REDACTED]` | Never |
 | `NAVER_CLIENT_SECRET` | Railway backend | Deprecated secret | Legacy image search; remove after Kakao search validation | `[REDACTED]` | Never |
-| `MAIL_HOST` | Railway backend | No | Mail provider | `smtp.example.com` | No |
-| `MAIL_PORT` | Railway backend | No | Mail provider | `587` | No |
-| `MAIL_USERNAME` | Railway backend | Yes | Mail provider | `[REDACTED]` | Never |
-| `MAIL_PASSWORD` | Railway backend | Yes | Mail provider | `[REDACTED]` | Never |
-| `MAIL_FROM` | Railway backend | No | Verified sender | `no-reply@example.com` | No |
-| `MAIL_FROM_NAME` | Railway backend | No | Display name | `BeautyShelf` | No |
+| `GMAIL_CLIENT_ID` | Railway backend | Sensitive | Gmail API OAuth client | `[REDACTED]` | Never |
+| `GMAIL_CLIENT_SECRET` | Railway backend | Yes | Gmail API OAuth client | `[REDACTED]` | Never |
+| `GMAIL_REFRESH_TOKEN` | Railway backend | Yes | Gmail API OAuth token | `[REDACTED]` | Never |
+| `GMAIL_FROM_EMAIL` | Railway backend | Sensitive | Approved Gmail sender | `[REDACTED]` | Never |
+| `GMAIL_FROM_NAME` | Railway backend | No | Display name | `BeautyShelf` | No |
 | `KAKAO_CHATBOT_CHANNEL_URL` | Railway backend | No | Kakao channel | `https://pf.kakao.com/...` | Yes |
 | `SWAGGER_ENABLED` | Railway backend | No | Deployment setting | `false` | No |
 | `ADMIN_BOOTSTRAP_ENABLED` | Railway backend | No | One-time setup only | `false` | No |
@@ -232,24 +231,10 @@ Remove-Item Env:VITE_API_BASE_URL
 Inspect `frontend/dist` for secret key names, credential values, and accidental
 localhost API URLs before uploading it.
 
-## Resend email delivery
+## Gmail API email delivery
 
-Local development keeps SMTP by setting EMAIL_PROVIDER=smtp and the existing
-MAIL_HOST, MAIL_PORT, MAIL_USERNAME, MAIL_PASSWORD, MAIL_FROM, and
-MAIL_FROM_NAME variables.
-
-Railway production uses EMAIL_PROVIDER=resend. Add these Railway backend
-variables only there:
-
-- RESEND_API_KEY: Resend API key. Secret.
-- RESEND_FROM_NAME: display name, for example BeautyShelf.
-- RESEND_FROM_EMAIL: sender address verified by Resend.
-- EMAIL_VERIFICATION_LOG_CODE: false.
-
-Keep the current MAIL_* variables and Gmail app password until signup and
-password-reset mail both work through Resend. After that validation, the
-Railway MAIL_* variables and Gmail app password can be removed.
-
-A Resend test sender can restrict delivery to the account owner. Sending to
-actual users requires a verified sender domain and sender address in Resend.
-Never put RESEND_API_KEY in frontend variables or this repository.
+Gmail API is the only `EmailSender` implementation. Configure `GMAIL_CLIENT_ID`,
+`GMAIL_CLIENT_SECRET`, `GMAIL_REFRESH_TOKEN`, and `GMAIL_FROM_EMAIL` on the
+Railway backend. `GMAIL_FROM_NAME` is optional. Keep
+`EMAIL_VERIFICATION_LOG_CODE=false` in production. Missing Gmail credentials
+fail application startup; do not put them in frontend variables or this repository.

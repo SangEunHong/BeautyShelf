@@ -14,7 +14,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-@Tag(name = "Auth Recovery", description = "아이디 찾기와 비밀번호 재설정 API")
+@Tag(name = "Auth Recovery", description = "이메일 찾기와 비밀번호 재설정 API")
 @RestController
 @RequestMapping("/api/auth")
 public class AuthRecoveryController {
@@ -27,11 +27,29 @@ public class AuthRecoveryController {
         this.authRateLimiter = authRateLimiter;
     }
 
-    @Operation(summary = "아이디 찾기", description = "닉네임으로 가입 이메일을 찾아 마스킹된 이메일 목록을 반환합니다.")
+    @Operation(summary = "이메일 찾기", description = "이름과 닉네임으로 가입 이메일을 찾아 마스킹된 이메일을 반환합니다.")
     @PostMapping("/find-id")
     public ApiResponse<FindIdResponse> findId(@Valid @RequestBody FindIdRequest request, HttpServletRequest servletRequest) {
         authRateLimiter.findId(request.nickname(), servletRequest.getRemoteAddr());
         return ApiResponse.ok(authRecoveryService.findId(request));
+    }
+
+    @PostMapping("/find-id/code/send")
+    public ApiResponse<EmailVerificationResponse> sendEmailLookupCode(
+        @Valid @RequestBody FindIdRequest request, HttpServletRequest servletRequest
+    ) {
+        authRateLimiter.findId(request.nickname(), servletRequest.getRemoteAddr());
+        authRateLimiter.emailSend(request.nickname(), "EMAIL_LOOKUP", servletRequest.getRemoteAddr());
+        return ApiResponse.ok(authRecoveryService.sendEmailLookupCode(request));
+    }
+
+    @PostMapping("/find-id/code/verify")
+    public ApiResponse<EmailLookupVerifiedResponse> verifyEmailLookupCode(
+        @Valid @RequestBody EmailLookupVerifyRequest request, HttpServletRequest servletRequest
+    ) {
+        authRateLimiter.findId(request.nickname(), servletRequest.getRemoteAddr());
+        authRateLimiter.verification(request.nickname(), servletRequest.getRemoteAddr());
+        return ApiResponse.ok(authRecoveryService.verifyEmailLookupCode(request));
     }
 
     @Operation(summary = "비밀번호 재설정 인증번호 발송", description = "이메일 존재 여부를 노출하지 않고 인증번호 발송을 요청합니다.")

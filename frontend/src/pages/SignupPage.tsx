@@ -1,6 +1,6 @@
-import { FormEvent, useEffect, useState } from 'react';
+import { FormEvent, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { getKakaoLoginUrl, sendSignupEmailVerification, signup, verifySignupEmailVerification } from '../api/authApi';
+import { checkNickname, getKakaoLoginUrl, sendSignupEmailVerification, signup, verifySignupEmailVerification } from '../api/authApi';
 import { clearKakaoOAuthState, saveKakaoOAuthState } from '../auth/kakaoOAuthState';
 import '../styles/public-auth.css';
 import { Button } from '../components/ui/Button';
@@ -8,7 +8,7 @@ import { AuthLayout } from '../components/auth/AuthLayout';
 import { PasswordVisibilityIcon } from '../components/auth/PasswordVisibilityIcon';
 
 type SignupFormErrors = Partial<
-  Record<'nickname' | 'email' | 'emailVerification' | 'verificationCode' | 'password' | 'passwordConfirm' | 'agreements', string>
+  Record<'nickname' | 'name' | 'gender' | 'email' | 'emailVerification' | 'verificationCode' | 'password' | 'passwordConfirm' | 'agreements', string>
 >;
 
 function isValidPassword(password: string) {
@@ -23,7 +23,10 @@ function getPasswordError(password: string) {
 
 function validateSignupForm(
   email: string,
+  name: string,
+  gender: 'MALE' | 'FEMALE' | null,
   nickname: string,
+  nicknameAvailable: boolean,
   password: string,
   passwordConfirm: string,
   termsAgreed: boolean,
@@ -33,8 +36,16 @@ function validateSignupForm(
   const errors: SignupFormErrors = {};
   const trimmedEmail = email.trim();
 
+  if (!name.trim()) errors.name = '이름을 입력해주세요.';
+  else if (name.trim().length > 100) errors.name = '이름은 100자 이하로 입력해주세요.';
+  if (!gender) errors.gender = '성별을 선택해주세요.';
+
   if (!nickname.trim()) {
     errors.nickname = '닉네임을 입력해주세요.';
+  } else if (nickname.trim().length < 2 || nickname.trim().length > 30) {
+    errors.nickname = '닉네임은 2자 이상 30자 이하로 입력해주세요.';
+  } else if (!nicknameAvailable) {
+    errors.nickname = '닉네임 중복 확인을 완료해주세요.';
   }
 
   if (!trimmedEmail) {
@@ -66,7 +77,12 @@ function validateSignupForm(
 export function SignupPage() {
   const navigate = useNavigate();
   const [email, setEmail] = useState('');
+  const [name, setName] = useState('');
+  const [gender, setGender] = useState<'MALE' | 'FEMALE' | null>(null);
   const [nickname, setNickname] = useState('');
+  const [checkedNickname, setCheckedNickname] = useState('');
+  const [nicknameCheckState, setNicknameCheckState] = useState<'idle' | 'checking' | 'available' | 'taken' | 'error'>('idle');
+  const nicknameRef = useRef('');
   const [password, setPassword] = useState('');
   const [passwordValidationStarted, setPasswordValidationStarted] = useState(false);
   const [passwordConfirm, setPasswordConfirm] = useState('');
@@ -129,6 +145,27 @@ export function SignupPage() {
       setVerificationMessage('');
     }
     setFieldErrors((current) => ({ ...current, email: undefined, emailVerification: undefined }));
+  }
+
+  async function handleCheckNickname() {
+    const candidate = nickname.trim();
+    if (candidate.length < 2 || candidate.length > 30) {
+      setFieldErrors((current) => ({ ...current, nickname: '닉네임은 2자 이상 30자 이하로 입력해주세요.' }));
+      return;
+    }
+    setNicknameCheckState('checking');
+    setCheckedNickname('');
+    try {
+      const response = await checkNickname(candidate);
+      if (nicknameRef.current.trim() !== candidate) return;
+      setNicknameCheckState(response.available ? 'available' : 'taken');
+      setCheckedNickname(response.available ? candidate : '');
+      setFieldErrors((current) => ({ ...current, nickname: response.available ? undefined : '이미 사용 중인 닉네임입니다.' }));
+    } catch {
+      if (nicknameRef.current.trim() !== candidate) return;
+      setNicknameCheckState('error');
+      setFieldErrors((current) => ({ ...current, nickname: '중복 확인에 실패했습니다. 다시 시도해주세요.' }));
+    }
   }
 
   async function handleSendVerification() {
@@ -215,7 +252,10 @@ export function SignupPage() {
 
     const nextErrors = validateSignupForm(
       email,
+      name,
+      gender,
       nickname,
+      nicknameCheckState === 'available' && checkedNickname === nickname.trim(),
       password,
       passwordConfirm,
       termsAgreed,
@@ -227,11 +267,15 @@ export function SignupPage() {
       return;
     }
 
+    if (!gender) return;
+
     setSubmitting(true);
 
     try {
       await signup({
         email: email.trim(),
+        name: name.trim(),
+        gender,
         nickname: nickname.trim(),
         password,
         termsAgreed,
@@ -285,22 +329,6 @@ export function SignupPage() {
           <h1>회원가입</h1>
           <p>BeautyShelf 계정을 만들고 보유 제품을 관리해보세요.</p>
         </div>
-
-        <label>
-          닉네임
-          <input
-            autoComplete="nickname"
-            className={fieldErrors.nickname ? 'is-invalid' : undefined}
-            onChange={(event) => {
-              setNickname(event.target.value);
-              setFieldErrors((current) => ({ ...current, nickname: undefined }));
-            }}
-            required
-            type="text"
-            value={nickname}
-          />
-          {fieldErrors.nickname && <span className="auth-field-error">{fieldErrors.nickname}</span>}
-        </label>
 
         <label>
           이메일
@@ -413,6 +441,67 @@ export function SignupPage() {
             </button>
           </span>
           {fieldErrors.passwordConfirm && <span className="auth-field-error">{fieldErrors.passwordConfirm}</span>}
+        </label>
+
+        <label>
+          이름
+          <input
+            autoComplete="name"
+            className={fieldErrors.name ? 'is-invalid' : undefined}
+            maxLength={100}
+            onChange={(event) => {
+              setName(event.target.value);
+              setFieldErrors((current) => ({ ...current, name: undefined }));
+            }}
+            required
+            type="text"
+            value={name}
+          />
+          {fieldErrors.name && <span className="auth-field-error">{fieldErrors.name}</span>}
+        </label>
+
+        <fieldset className="auth-gender" aria-describedby={fieldErrors.gender ? 'signup-gender-error' : undefined}>
+          <legend>성별</legend>
+          <div className="auth-gender__options">
+            {([['MALE', '남성'], ['FEMALE', '여성']] as const).map(([value, label]) => (
+              <label className={`auth-gender__option${gender === value ? ' is-selected' : ''}`} key={value}>
+                <input checked={gender === value} name="gender" onChange={() => {
+                  setGender(value);
+                  setFieldErrors((current) => ({ ...current, gender: undefined }));
+                }} type="radio" value={value} />
+                <span>{label}</span>
+              </label>
+            ))}
+          </div>
+          {fieldErrors.gender && <span className="auth-field-error" id="signup-gender-error">{fieldErrors.gender}</span>}
+        </fieldset>
+
+        <label>
+          닉네임
+          <div className="email-verification__row">
+            <input
+              autoComplete="nickname"
+              className={fieldErrors.nickname ? 'is-invalid' : undefined}
+              maxLength={30}
+              onChange={(event) => {
+                nicknameRef.current = event.target.value;
+                setNickname(event.target.value);
+                setCheckedNickname('');
+                setNicknameCheckState('idle');
+                setFieldErrors((current) => ({ ...current, nickname: undefined }));
+              }}
+              required
+              type="text"
+              value={nickname}
+            />
+            <button className="email-verification__button" disabled={nicknameCheckState === 'checking' || submitting}
+              onClick={handleCheckNickname} type="button">
+              {nicknameCheckState === 'checking' ? '확인 중' : '중복 확인'}
+            </button>
+          </div>
+          {nicknameCheckState === 'available' && checkedNickname === nickname.trim() &&
+            <span className="email-verification__status is-success">사용 가능한 닉네임입니다.</span>}
+          {fieldErrors.nickname && <span className="auth-field-error">{fieldErrors.nickname}</span>}
         </label>
 
         <section className="auth-agreements" aria-label="약관 동의">

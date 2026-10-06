@@ -4,17 +4,19 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { signup, sendSignupEmailVerification, verifySignupEmailVerification } from '../api/authApi';
-import { sendPasswordResetCode, verifyPasswordResetCode } from '../api/authRecoveryApi';
+import { checkNickname, signup, sendSignupEmailVerification, verifySignupEmailVerification } from '../api/authApi';
+import { findId, sendEmailLookupCode, sendPasswordResetCode, verifyEmailLookupCode, verifyPasswordResetCode } from '../api/authRecoveryApi';
 import { SignupPage } from './SignupPage';
 import { FindPasswordPage } from './FindPasswordPage';
+import { FindIdPage } from './FindIdPage';
 
 vi.mock('../api/authApi', () => ({
   signup: vi.fn(), getKakaoLoginUrl: vi.fn(),
-  sendSignupEmailVerification: vi.fn(), verifySignupEmailVerification: vi.fn(),
+  sendSignupEmailVerification: vi.fn(), verifySignupEmailVerification: vi.fn(), checkNickname: vi.fn(),
 }));
 vi.mock('../api/authRecoveryApi', () => ({
   sendPasswordResetCode: vi.fn(), verifyPasswordResetCode: vi.fn(), confirmPasswordReset: vi.fn(),
+  findId: vi.fn(), sendEmailLookupCode: vi.fn(), verifyEmailLookupCode: vi.fn(),
 }));
 
 let root: Root | null;
@@ -29,6 +31,10 @@ beforeEach(() => {
   vi.mocked(verifyPasswordResetCode).mockResolvedValue({ verified: true, resetToken: 'test-only' });
   vi.mocked(sendSignupEmailVerification).mockResolvedValue({ verified: false, message: 'sent' });
   vi.mocked(verifySignupEmailVerification).mockResolvedValue({ verified: true, message: 'verified' });
+  vi.mocked(checkNickname).mockResolvedValue({ available: true });
+  vi.mocked(findId).mockResolvedValue({ maskedEmails: ['q***@example.test'], message: 'found' });
+  vi.mocked(sendEmailLookupCode).mockResolvedValue({ verified: false, message: 'sent' });
+  vi.mocked(verifyEmailLookupCode).mockResolvedValue({ email: 'qa@example.test' });
   container = document.createElement('div');
   document.body.appendChild(container);
   root = createRoot(container);
@@ -42,9 +48,9 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-async function render(page: 'signup' | 'recovery') {
+async function render(page: 'signup' | 'recovery' | 'lookup') {
   await act(async () => {
-    root?.render(<MemoryRouter>{page === 'signup' ? <SignupPage /> : <FindPasswordPage />}</MemoryRouter>);
+    root?.render(<MemoryRouter>{page === 'signup' ? <SignupPage /> : page === 'lookup' ? <FindIdPage /> : <FindPasswordPage />}</MemoryRouter>);
   });
 }
 
@@ -107,9 +113,12 @@ test('submit 시 비밀번호와 기존 필수 필드를 검증한다', async ()
   expect(signup).not.toHaveBeenCalled();
 });
 
-test('기존 이메일 인증/비밀번호 확인/약관 검증 후 정상 submit 가능', async () => {
+test('이름·성별·닉네임 중복확인과 기존 이메일 인증을 마친 뒤 정상 submit 가능', async () => {
   await render('signup');
   await fill('input[autocomplete="nickname"]', '테스트');
+  await click('중복 확인');
+  await fill('input[autocomplete="name"]', '테스트 사용자');
+  await act(async () => input('input[value="MALE"]').click());
   await fill('input[type="email"]', 'qa@example.test');
   await click('인증번호 받기');
   await fill('input[aria-label="이메일 인증번호"]', '123456');
@@ -123,6 +132,38 @@ test('기존 이메일 인증/비밀번호 확인/약관 검증 후 정상 submi
   await fill(password, 'valid123!', 1);
   await click('회원가입');
   expect(signup).toHaveBeenCalledOnce();
+  expect(signup).toHaveBeenCalledWith(expect.objectContaining({
+    name: '테스트 사용자', gender: 'MALE', nickname: '테스트',
+  }));
+});
+
+test('닉네임 수정 후 이전 중복확인 성공은 무효화된다', async () => {
+  await render('signup');
+  await fill('input[autocomplete="nickname"]', '첫 닉네임');
+  await click('중복 확인');
+  expect(container.textContent).toContain('사용 가능한 닉네임입니다.');
+  await fill('input[autocomplete="nickname"]', '다른 닉네임');
+  expect(container.textContent).not.toContain('사용 가능한 닉네임입니다.');
+  await click('회원가입');
+  expect(container.textContent).toContain('닉네임 중복 확인을 완료해주세요.');
+  expect(signup).not.toHaveBeenCalled();
+});
+
+test('이메일 찾기는 이름·닉네임 확인 후 인증 성공 전까지 마스킹 주소만 표시한다', async () => {
+  await render('lookup');
+  await fill('input[autocomplete="name"]', '테스트 사용자');
+  await fill('input[autocomplete="nickname"]', '테스트');
+  await click('이메일 찾기');
+  expect(findId).toHaveBeenCalledWith({ name: '테스트 사용자', nickname: '테스트' });
+  expect(container.textContent).toContain('q***@example.test');
+  expect(container.textContent).not.toContain('qa@example.test');
+  await click('인증번호 받기');
+  expect(sendEmailLookupCode).toHaveBeenCalledWith({ name: '테스트 사용자', nickname: '테스트' });
+  expect(container.textContent).toContain('인증번호 유효시간 05:00');
+  await fill('input[autocomplete="one-time-code"]', '123456');
+  await click('인증 확인');
+  expect(verifyEmailLookupCode).toHaveBeenCalledWith({ name: '테스트 사용자', nickname: '테스트', code: '123456' });
+  expect(container.textContent).toContain('qa@example.test');
 });
 
 async function sendCode() {

@@ -124,8 +124,10 @@ DB_PASSWORD=<직접 입력>
 JWT_SECRET=<충분히 긴 무작위 비밀키>
 KAKAO_REST_API_KEY=<직접 입력>
 KAKAO_CLIENT_SECRET=<직접 입력>
-MAIL_PASSWORD=<로컬 SMTP를 사용할 때 직접 입력>
-RESEND_API_KEY=<Resend를 사용할 때 직접 입력>
+GMAIL_CLIENT_ID=<직접 입력>
+GMAIL_CLIENT_SECRET=<직접 입력>
+GMAIL_REFRESH_TOKEN=<직접 입력>
+GMAIL_FROM_EMAIL=<직접 입력>
 ACCOUNT_WITHDRAWAL_HMAC_SECRET=<직접 입력>
 ```
 
@@ -172,7 +174,7 @@ npm.cmd run build
 VITE_API_BASE_URL=http://localhost:8080
 ```
 
-`VITE_` 접두사 변수는 브라우저 번들에 노출됩니다. DB 비밀번호, JWT Secret, Kakao Client Secret, Resend API Key 같은 비밀값을 넣지 않습니다.
+`VITE_` 접두사 변수는 브라우저 번들에 노출됩니다. DB 비밀번호, JWT Secret, Kakao Client Secret, Gmail OAuth 비밀값을 넣지 않습니다.
 
 ## 6. MySQL 환경
 
@@ -264,13 +266,8 @@ VITE_API_BASE_URL=http://localhost:8080
 
 | 변수 | 용도 | 비밀 여부 |
 |---|---|---|
-| `EMAIL_PROVIDER` | `smtp` 또는 `resend` 선택 | 공개 설정 |
-| `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME` | 로컬 SMTP 연결 | 계정 정보 포함 가능 |
-| `MAIL_PASSWORD` | SMTP 비밀번호 | 비밀 |
-| `MAIL_FROM`, `MAIL_FROM_NAME` | 발신자 정보 | 공개 범위 검토 |
-| `MAIL_SMTP_AUTH`, `MAIL_SMTP_STARTTLS_ENABLE` | SMTP 보안 옵션 | 공개 설정 |
-| `RESEND_API_KEY` | Resend HTTPS API 인증 | 비밀 |
-| `RESEND_FROM_EMAIL`, `RESEND_FROM_NAME` | Resend 발신자 | 공개 범위 검토 |
+| `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, `GMAIL_REFRESH_TOKEN` | Gmail API OAuth 인증 | 비밀 |
+| `GMAIL_FROM_EMAIL`, `GMAIL_FROM_NAME` | Gmail API 발신자 | 공개 범위 검토 |
 | `EMAIL_VERIFICATION_EXPIRATION_MINUTES` | 인증번호 만료, 기본 5분 | 공개 설정 |
 | `EMAIL_VERIFICATION_RESEND_SECONDS` | 재발송 제한 | 공개 설정 |
 | `EMAIL_VERIFICATION_MAX_ATTEMPTS` | 최대 검증 횟수 | 공개 설정 |
@@ -421,7 +418,7 @@ Get-Content .\docs\vscode-extensions.txt | ForEach-Object { code --install-exten
 - 대시보드, 제품 목록·상세·등록, 알림, 통계, 챗봇 화면을 구현했습니다.
 - Kakao 이미지 검색, 출처 차단, URL 접근 검증, 직접 이미지 주소 검증을 적용했습니다.
 - Railway Backend, Railway MySQL, Vercel Frontend 배포 설정과 `DEPLOYMENT.md`를 작성했습니다.
-- SMTP와 Resend HTTPS API를 선택하는 메일 발송 구조를 구성했습니다.
+- Gmail API를 유일한 `EmailSender` 구현체로 사용합니다.
 
 ### 진행 중인 작업
 
@@ -437,7 +434,7 @@ Get-Content .\docs\vscode-extensions.txt | ForEach-Object { code --install-exten
 - 프론트엔드 자동 테스트 스크립트가 없어 핵심 사용자 흐름의 회귀 테스트가 부족합니다.
 - `StatisticsMySqlIntegrationTest`의 기대 Flyway 버전이 최신 V22와 일치하는지 점검해야 합니다.
 - 외부 이미지 URL은 원본 사이트의 삭제·차단에 영향을 받으므로 영구 이미지 저장소 전략이 필요합니다.
-- Railway/Vercel staging에서 Kakao 로그인, Resend 메일, 이미지 검색을 실제 환경변수로 검증해야 합니다.
+- Railway/Vercel staging에서 Kakao 로그인, Gmail API 메일, 이미지 검색을 실제 환경변수로 검증해야 합니다.
 - `ProductList` 상세 조회 fan-out과 일부 통계 상태 로그 조회의 성능을 운영 데이터 규모에서 점검해야 합니다.
 
 소스의 `TODO`, `FIXME`, `HACK`, `XXX` 표시는 현재 검색되지 않았습니다. 미완성 작업은 위의 작업 트리와 테스트·운영 검증 항목으로 관리합니다.
@@ -452,7 +449,7 @@ Get-Content .\docs\vscode-extensions.txt | ForEach-Object { code --install-exten
 | Frontend build | TypeScript + Vite production build | 통과, 103 modules | 예시 `VITE_API_BASE_URL`로 `npm run build` | 실제 배포 URL로 재검증 |
 | 이메일 인증 | 인증 성공 후 가입 허용시간 | 보완 필요 | code 만료 후 30분 이내 가입 테스트 | 가입 검증에서 code expiry 재검사 제거 및 테스트 보강 |
 | 이미지 검색 | 단계적 필터 완화 | 개발 중 | mock 기반 0~3개 후보 테스트 | 변경 검토 후 커밋 전 전체 회귀 테스트 |
-| Kakao/Resend | 실제 외부 서비스 | 환경 의존으로 실행 확인 불가 | staging 환경변수 구성 후 smoke test | 실제 키는 플랫폼에만 입력 |
+| Kakao/Gmail API | 실제 외부 서비스 | 환경 의존으로 실행 확인 불가 | staging 환경변수 구성 후 smoke test | 실제 키는 플랫폼에만 입력 |
 | MySQL CLI | PATH | PATH에서 명령 실행 불가 | `where mysql` | MySQL bin을 PATH에 추가하거나 전체 경로 사용 |
 | Codex CLI | 버전 명령 | 접근 오류 | `codex --version` | Desktop 앱 재로그인/설치 경로 확인, 앱 버전은 확인됨 |
 
@@ -489,7 +486,7 @@ Get-Content .\docs\vscode-extensions.txt | ForEach-Object { code --install-exten
 
 ### 품질 및 배포를 위한 작업
 
-- Railway와 Vercel staging 환경에서 CORS, Kakao OAuth callback, Resend, Kakao 이미지 검색을 smoke test합니다.
+- Railway와 Vercel staging 환경에서 CORS, Kakao OAuth callback, Gmail API, Kakao 이미지 검색을 smoke test합니다.
 - 운영 DB 백업·복원 절차와 비용 제한을 실제 플랫폼에서 확인합니다.
 - 외부 이미지 URL 장기 보존 위험을 해결할 object storage 도입 여부를 설계합니다.
 - API 오류율, 스케줄러 실패, 외부 API timeout을 관찰할 운영 로깅·모니터링을 보강합니다.
@@ -541,5 +538,5 @@ Get-Content .\docs\vscode-extensions.txt | ForEach-Object { code --install-exten
 - 실제 `application-secret.yml`은 존재하지만 Git에서 추적하지 않습니다.
 - `.env`, `.env.local`, `auth.json`, `.codex/`, 백업 SQL은 `.gitignore`로 보호합니다.
 - `docs/vscode-extensions.txt`에는 확장 ID만 포함합니다.
-- 이 문서에는 DB 비밀번호, JWT Secret, Kakao Key, Resend Key, 토큰, OAuth 인증정보를 기록하지 않았습니다.
+- 이 문서에는 DB 비밀번호, JWT Secret, Kakao Key, Gmail OAuth 비밀값, 토큰, 인증정보를 기록하지 않았습니다.
 - 비밀값은 새 Windows에서 비밀관리 도구 또는 로컬 전용 설정 파일에 직접 입력합니다.

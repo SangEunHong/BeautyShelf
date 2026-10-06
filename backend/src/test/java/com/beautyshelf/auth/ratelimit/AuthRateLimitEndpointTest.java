@@ -5,6 +5,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -136,7 +137,7 @@ class AuthRateLimitEndpointTest {
     @Test
     void findIdEnumerationIsLimitedBeforeRepositoryFacingService() throws Exception {
         when(recoveryService.findId(any())).thenReturn(new FindIdResponse(java.util.List.of(), "requested"));
-        String body = "{\"nickname\":\"public-nickname\"}";
+        String body = "{\"name\":\"Public Name\",\"nickname\":\"public-nickname\"}";
         for (int i = 0; i < 2; i++) {
             mockMvc.perform(post("/api/auth/find-id").contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isOk());
@@ -147,9 +148,43 @@ class AuthRateLimitEndpointTest {
     }
 
     @Test
+    void nicknameAvailabilityIsPublicButRateLimited() throws Exception {
+        for (int i = 0; i < 2; i++) {
+            mockMvc.perform(get("/api/auth/check-nickname").param("nickname", "public-nickname"))
+                .andExpect(status().isOk());
+        }
+        mockMvc.perform(get("/api/auth/check-nickname").param("nickname", "public-nickname"))
+            .andExpect(status().isTooManyRequests());
+        verify(authService, org.mockito.Mockito.times(2)).checkNickname("public-nickname");
+    }
+
+    @Test
+    void emailLookupCodeSendIsRateLimitedBeforeMailService() throws Exception {
+        String body = "{\"name\":\"Beauty\",\"nickname\":\"lookup-nickname\"}";
+        for (int i = 0; i < 2; i++) {
+            mockMvc.perform(post("/api/auth/find-id/code/send")
+                .contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isOk());
+        }
+        mockMvc.perform(post("/api/auth/find-id/code/send")
+            .contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isTooManyRequests());
+        verify(recoveryService, org.mockito.Mockito.times(2)).sendEmailLookupCode(any());
+    }
+
+    @Test
+    void invalidSignupGenderIsRejectedBeforeSignupService() throws Exception {
+        String body = "{\"email\":\"new@example.com\",\"password\":\"password!\","
+            + "\"name\":\"Beauty\",\"gender\":\"OTHER\",\"nickname\":\"Beauty\","
+            + "\"termsAgreed\":true,\"privacyAgreed\":true}";
+        mockMvc.perform(post("/api/auth/signup").contentType(MediaType.APPLICATION_JSON).content(body))
+            .andExpect(status().isBadRequest());
+        verify(authService, org.mockito.Mockito.never()).signup(any());
+    }
+
+    @Test
     void signupSourceIsLimitedBeforeSignupService() throws Exception {
         String body = "{\"email\":\"new@example.com\",\"password\":\"password!\","
-            + "\"nickname\":\"New\",\"termsAgreed\":true,\"privacyAgreed\":true}";
+            + "\"name\":\"New Name\",\"gender\":\"FEMALE\",\"nickname\":\"New\","
+            + "\"termsAgreed\":true,\"privacyAgreed\":true}";
         for (int i = 0; i < 2; i++) {
             mockMvc.perform(post("/api/auth/signup").contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isOk());

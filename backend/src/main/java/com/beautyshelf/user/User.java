@@ -27,8 +27,15 @@ public class User {
     @Column(nullable = false)
     private String password;
 
-    @Column(nullable = false, length = 100)
+    @Column(nullable = false, unique = true, length = 100)
     private String nickname;
+
+    @Column(length = 100)
+    private String name;
+
+    @Enumerated(EnumType.STRING)
+    @Column(length = 10)
+    private Gender gender;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "login_type", nullable = false, length = 30)
@@ -179,6 +186,14 @@ public class User {
         return nickname;
     }
 
+    public String getName() {
+        return name;
+    }
+
+    public Gender getGender() {
+        return gender;
+    }
+
     public LoginType getLoginType() {
         return loginType;
     }
@@ -241,6 +256,11 @@ public class User {
 
     public void updateNickname(String nickname) {
         this.nickname = nickname;
+    }
+
+    public void setSignupPersonalInfo(String name, Gender gender) {
+        this.name = name;
+        this.gender = gender;
     }
 
     public void updatePassword(String password) {

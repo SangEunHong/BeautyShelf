@@ -1,5 +1,6 @@
 package com.beautyshelf.user;
 
+import com.beautyshelf.auth.DuplicateNicknameException;
 import com.beautyshelf.chatbot.KakaoChatbotUserRepository;
 import com.beautyshelf.social.SocialAccountRepository;
 import com.beautyshelf.social.SocialProvider;
@@ -49,7 +50,15 @@ public class UserProfileService {
         User user = getUser(userId);
         String nickname = request.nickname().trim();
         validateNickname(nickname);
+        if (!nickname.equals(user.getNickname()) && userRepository.existsByNicknameAndIdNot(nickname, userId)) {
+            throw new DuplicateNicknameException();
+        }
         user.updateNickname(nickname);
+        try {
+            userRepository.flush();
+        } catch (org.springframework.dao.DataIntegrityViolationException exception) {
+            throw new DuplicateNicknameException();
+        }
         UserNotificationSetting setting = getOrCreateNotificationSetting(user);
         return UserProfileResponse.of(
             user,

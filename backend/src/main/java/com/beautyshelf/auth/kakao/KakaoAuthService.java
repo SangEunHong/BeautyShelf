@@ -239,6 +239,19 @@ public class KakaoAuthService {
 
     private User createKakaoUser(KakaoUserInfo kakaoUserInfo, String email) {
         String nickname = StringUtils.hasText(kakaoUserInfo.nickname()) ? kakaoUserInfo.nickname().trim() : "Kakao User";
+        if (nickname.length() > 100 || userRepository.existsByNickname(nickname)) {
+            boolean available = false;
+            for (int attempt = 0; attempt < 5; attempt++) {
+                nickname = "Kakao User " + UUID.randomUUID();
+                if (!userRepository.existsByNickname(nickname)) {
+                    available = true;
+                    break;
+                }
+            }
+            if (!available) {
+                throw new IllegalStateException("A unique Kakao nickname could not be allocated.");
+            }
+        }
         return userRepository.save(new User(
             email,
             passwordEncoder.encode(UUID.randomUUID().toString()),

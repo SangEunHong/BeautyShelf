@@ -8,6 +8,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.beautyshelf.chatbot.KakaoChatbotUserRepository;
+import com.beautyshelf.auth.DuplicateNicknameException;
 import com.beautyshelf.social.SocialAccountRepository;
 import com.beautyshelf.social.SocialProvider;
 import java.util.Optional;
@@ -94,6 +95,18 @@ public class UserProfileServiceTest {
         ))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessageContaining("nickname");
+    }
+
+    @Test
+    public void updateProfileRejectsAnotherUsersNickname() {
+        User user = user(1L, "beauty@example.com", "old", LoginType.LOCAL);
+        when(userRepository.findById(1L)).thenReturn(Optional.of(user));
+        when(userRepository.existsByNicknameAndIdNot("taken", 1L)).thenReturn(true);
+
+        assertThatThrownBy(() -> userProfileService.updateProfile(
+            1L, new UpdateUserProfileRequest("taken")
+        )).isInstanceOf(DuplicateNicknameException.class);
+        assertThat(user.getNickname()).isEqualTo("old");
     }
 
     @Test

@@ -48,21 +48,54 @@ public class AuthRecoveryServiceTest {
 
     @Test
     public void findIdReturnsMaskedEmails() {
-        when(userRepository.findAllByNickname("nickname"))
-            .thenReturn(List.of(user(1L, "beauty@example.com", "nickname")));
+        User member = user(1L, "beauty@example.com", "nickname");
+        member.setSignupPersonalInfo("Beauty", com.beautyshelf.user.Gender.FEMALE);
+        when(userRepository.findAllByNameAndNickname("Beauty", "nickname"))
+            .thenReturn(List.of(member));
 
-        FindIdResponse response = authRecoveryService.findId(new FindIdRequest(" nickname "));
+        FindIdResponse response = authRecoveryService.findId(new FindIdRequest(" Beauty ", " nickname "));
 
         assertThat(response.maskedEmails()).containsExactly("bea***@example.com");
     }
 
     @Test
     public void findIdReturnsEmptyListWhenNicknameDoesNotExist() {
-        when(userRepository.findAllByNickname("missing")).thenReturn(List.of());
+        when(userRepository.findAllByNameAndNickname("Missing", "missing")).thenReturn(List.of());
 
-        FindIdResponse response = authRecoveryService.findId(new FindIdRequest("missing"));
+        FindIdResponse response = authRecoveryService.findId(new FindIdRequest("Missing", "missing"));
 
         assertThat(response.maskedEmails()).isEmpty();
+    }
+
+    @Test
+    public void emailLookupSendsOnlyToAccountEmailAndRevealsFullEmailAfterVerification() {
+        User member = user(1L, "beauty@example.com", "nickname");
+        member.setSignupPersonalInfo("Beauty", com.beautyshelf.user.Gender.FEMALE);
+        when(userRepository.findAllByNameAndNickname("Beauty", "nickname")).thenReturn(List.of(member));
+        when(emailVerificationService.sendEmailLookupCode("beauty@example.com"))
+            .thenReturn(new EmailVerificationResponse(false, "sent"));
+
+        authRecoveryService.sendEmailLookupCode(new FindIdRequest("Beauty", "nickname"));
+        verify(emailVerificationService).sendEmailLookupCode("beauty@example.com");
+
+        EmailVerificationCode code = new EmailVerificationCode("beauty@example.com", "hash",
+            EmailVerificationPurpose.EMAIL_LOOKUP, LocalDateTime.of(2026, 7, 3, 9, 0),
+            LocalDateTime.of(2026, 7, 3, 9, 5));
+        ReflectionTestUtils.setField(code, "id", 42L);
+        when(emailVerificationService.verifyEmailLookupCode("beauty@example.com", "123456")).thenReturn(code);
+        EmailLookupVerifiedResponse response = authRecoveryService.verifyEmailLookupCode(
+            new EmailLookupVerifyRequest("Beauty", "nickname", "123456"));
+        verify(emailVerificationService).consumeEmailLookupVerification("beauty@example.com", 42L);
+        assertThat(response.email()).isEqualTo("beauty@example.com");
+    }
+
+    @Test
+    public void incorrectNameAndNicknameDoNotSendOrRevealEmail() {
+        when(userRepository.findAllByNameAndNickname("Wrong", "nickname")).thenReturn(List.of());
+        assertThat(authRecoveryService.findId(new FindIdRequest("Wrong", "nickname")).maskedEmails()).isEmpty();
+        assertThatThrownBy(() -> authRecoveryService.sendEmailLookupCode(new FindIdRequest("Wrong", "nickname")))
+            .isInstanceOf(IllegalArgumentException.class).hasMessage("일치하는 회원 정보를 찾을 수 없습니다.");
+        verify(emailVerificationService, never()).sendEmailLookupCode(any());
     }
 
     @Test

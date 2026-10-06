@@ -8,6 +8,7 @@ import com.beautyshelf.user.LoginType;
 import com.beautyshelf.user.User;
 import com.beautyshelf.user.UserRepository;
 import com.beautyshelf.user.UserResponse;
+import org.springframework.dao.DataIntegrityViolationException;
 import com.beautyshelf.withdrawal.AccountRejoinCooldownService;
 import java.time.LocalDateTime;
 import java.util.UUID;
@@ -50,6 +51,10 @@ public class AuthService {
         if (userRepository.existsByEmail(email)) {
             throw new DuplicateEmailException(email);
         }
+        String nickname = request.nickname().trim();
+        if (userRepository.existsByNickname(nickname)) {
+            throw new DuplicateNicknameException();
+        }
         EmailVerificationCode verificationCode = emailVerificationService.getValidSignupVerification(email);
 
         LocalDateTime agreedAt = LocalDateTime.now();
@@ -57,7 +62,7 @@ public class AuthService {
         User user = new User(
             email,
             passwordEncoder.encode(request.password()),
-            request.nickname().trim(),
+            nickname,
             LoginType.LOCAL,
             true,
             true,
@@ -67,7 +72,14 @@ public class AuthService {
             marketingAgreed ? agreedAt : null
         );
 
-        User savedUser = userRepository.save(user);
+        user.setSignupPersonalInfo(request.name().trim(), request.gender());
+
+        User savedUser;
+        try {
+            savedUser = userRepository.saveAndFlush(user);
+        } catch (DataIntegrityViolationException exception) {
+            throw new SignupConflictException();
+        }
         emailVerificationService.markUsed(verificationCode);
 
         return UserResponse.from(savedUser);
@@ -80,6 +92,14 @@ public class AuthService {
         if (!Boolean.TRUE.equals(request.privacyAgreed())) {
             throw new IllegalArgumentException("개인정보 처리방침에 동의해주세요.");
         }
+    }
+
+    @Transactional(readOnly = true)
+    public NicknameAvailabilityResponse checkNickname(String nickname) {
+        if (nickname == null || nickname.trim().length() < 2 || nickname.trim().length() > 30) {
+            throw new IllegalArgumentException("닉네임은 2자 이상 30자 이하로 입력해주세요.");
+        }
+        return new NicknameAvailabilityResponse(!userRepository.existsByNickname(nickname.trim()));
     }
 
     @Transactional

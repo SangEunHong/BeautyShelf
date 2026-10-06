@@ -3,6 +3,8 @@ package com.beautyshelf.common.error;
 import com.beautyshelf.common.api.ApiError;
 import com.beautyshelf.common.api.ApiResponse;
 import com.beautyshelf.auth.DuplicateEmailException;
+import com.beautyshelf.auth.DuplicateNicknameException;
+import com.beautyshelf.auth.SignupConflictException;
 import com.beautyshelf.auth.email.EmailVerificationException;
 import com.beautyshelf.auth.ratelimit.AuthRateLimitException;
 import com.beautyshelf.notification.NotificationNotFoundException;
@@ -91,6 +93,18 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiResponse<Void>> handleDuplicateEmail(DuplicateEmailException exception) {
         return ResponseEntity.status(HttpStatus.CONFLICT)
             .body(ApiResponse.error(ApiError.of("DUPLICATE_EMAIL", exception.getMessage())));
+    }
+
+    @ExceptionHandler(DuplicateNicknameException.class)
+    public ResponseEntity<ApiResponse<Void>> handleDuplicateNickname(DuplicateNicknameException exception) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+            .body(ApiResponse.error(ApiError.of("DUPLICATE_NICKNAME", exception.getMessage())));
+    }
+
+    @ExceptionHandler(SignupConflictException.class)
+    public ResponseEntity<ApiResponse<Void>> handleSignupConflict(SignupConflictException exception) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+            .body(ApiResponse.error(ApiError.of("SIGNUP_CONFLICT", exception.getMessage())));
     }
 
     @ExceptionHandler(RejoinCooldownActiveException.class)

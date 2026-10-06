@@ -21,6 +21,8 @@ export type AuthUser = {
 export type SignupRequest = {
   email: string;
   password: string;
+  name: string;
+  gender: 'MALE' | 'FEMALE';
   nickname: string;
   termsAgreed: boolean;
   privacyAgreed: boolean;
@@ -66,6 +68,10 @@ export type KakaoStatusResponse = {
 
 export function signup(request: SignupRequest) {
   return postPublicApi<AuthUser, SignupRequest>('/api/auth/signup', request);
+}
+
+export function checkNickname(nickname: string) {
+  return getApi<{ available: boolean }>(`/api/auth/check-nickname?nickname=${encodeURIComponent(nickname)}`);
 }
 
 export function sendSignupEmailVerification(email: string) {
