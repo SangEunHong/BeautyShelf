@@ -20,7 +20,6 @@ public interface UserNotificationSettingRepository extends JpaRepository<UserNot
             select setting.id
             from UserNotificationSetting setting
             where setting.user = user
-            and (setting.expiryAlertEnabled = true or setting.expiredAlertEnabled = true)
             and setting.alertTime = :alertTime
         )
         or (
@@ -32,7 +31,7 @@ public interface UserNotificationSettingRepository extends JpaRepository<UserNot
             and :alertTime = :defaultAlertTime
         )
         """)
-    List<Long> findEnabledUserIdsByAlertTime(
+    List<Long> findUserIdsByAlertTime(
         @Param("alertTime") LocalTime alertTime,
         @Param("defaultAlertTime") LocalTime defaultAlertTime
     );

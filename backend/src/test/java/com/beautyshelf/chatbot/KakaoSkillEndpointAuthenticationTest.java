@@ -70,13 +70,17 @@ class KakaoSkillEndpointAuthenticationTest {
     @Test
     void validHeaderPreservesKakaoSkillResponse() throws Exception {
         when(chatbotService.handleSkill(any(KakaoSkillRequest.class)))
-            .thenReturn(KakaoSkillResponse.textWithWebButton("제품 목록", "https://example.test"));
+            .thenReturn(KakaoSkillResponse.textWithWebButton(
+                "제품 목록", "https://example.test", "https://example.test/fallback.png"
+            ));
 
         mockMvc.perform(post(SKILL_PATH).header(KakaoSkillAuthenticationInterceptor.HEADER_NAME, VALID_SECRET)
                 .contentType(MediaType.APPLICATION_JSON).content(payload("내 제품 목록")))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.version").value("2.0"))
-            .andExpect(jsonPath("$.template.outputs[0].simpleText.text").value("제품 목록"));
+            .andExpect(jsonPath("$.template.outputs[0].simpleText.text").value("제품 목록"))
+            .andExpect(jsonPath("$.template.outputs[1].basicCard.thumbnail.imageUrl")
+                .value("https://example.test/fallback.png"));
 
         verify(chatbotService).handleSkill(any(KakaoSkillRequest.class));
     }

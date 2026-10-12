@@ -2,7 +2,6 @@ package com.beautyshelf.auth;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.beautyshelf.user.Gender;
 import jakarta.validation.Validation;
 import jakarta.validation.Validator;
 import org.junit.jupiter.api.Test;
@@ -11,21 +10,20 @@ class SignupRequestValidationTest {
     private final Validator validator = Validation.buildDefaultValidatorFactory().getValidator();
 
     @Test
-    void nameAndGenderAreRequiredForLocalSignup() {
-        SignupRequest request = request(" ", null, "nickname");
+    void nameIsRequiredForLocalSignup() {
+        SignupRequest request = request(" ", "nickname");
         assertThat(validator.validate(request)).extracting(violation -> violation.getPropertyPath().toString())
-            .contains("name", "gender");
+            .contains("name");
     }
 
     @Test
-    void bothGenderValuesAndValidNicknameAreAccepted() {
-        assertThat(validator.validate(request("Beauty", Gender.MALE, "nickname"))).isEmpty();
-        assertThat(validator.validate(request("Beauty", Gender.FEMALE, "nickname"))).isEmpty();
-        assertThat(validator.validate(request("Beauty", Gender.FEMALE, "x")))
+    void validNameAndNicknameAreAccepted() {
+        assertThat(validator.validate(request("Beauty", "nickname"))).isEmpty();
+        assertThat(validator.validate(request("Beauty", "x")))
             .extracting(violation -> violation.getPropertyPath().toString()).contains("nickname");
     }
 
-    private SignupRequest request(String name, Gender gender, String nickname) {
-        return new SignupRequest("user@example.com", "password!", name, gender, nickname, true, true, false);
+    private SignupRequest request(String name, String nickname) {
+        return new SignupRequest("user@example.com", "password!", name, nickname, true, true, false);
     }
 }

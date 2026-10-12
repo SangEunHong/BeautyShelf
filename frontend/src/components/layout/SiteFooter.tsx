@@ -27,7 +27,7 @@ export function SiteFooter({
       >
         <strong>BeautyShelf</strong>
         <span>화장품, 샘플, 렌즈와 인공눈물까지 보유 제품 기준으로 관리하는 뷰티 인벤토리입니다.</span>
-        <small>© 2026 BeautyShelf</small>
+        <small>© 2026 BeautyShelf · All rights reserved.</small>
       </div>
 
       <div ref={detailsRef} className="site-footer__details" aria-hidden={detailsHidden || undefined} id="site-footer-details">
@@ -51,9 +51,8 @@ export function SiteFooter({
         </div>
         <div>
           <strong>Info</strong>
-          <span>개인정보 처리방침</span>
-          <span>이용약관</span>
-          <small>All rights reserved.</small>
+          <Link to="/privacy">개인정보 처리방침</Link>
+          <Link to="/terms">이용약관</Link>
         </div>
       </div>
     </footer>

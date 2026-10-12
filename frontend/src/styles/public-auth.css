@@ -48,24 +48,22 @@
 .public-auth .email-verification__button:disabled { opacity: .55; cursor: not-allowed; }
 .public-auth .email-verification__status { color: var(--ui-primary); font-size: 12px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .public-auth .email-verification__status.is-success { color: var(--ui-success); }
-.public-auth .auth-gender { min-width: 0; margin: 0; padding: 0; border: 0; }
-.public-auth .auth-gender legend { margin-bottom: 8px; font-size: 12px; font-weight: 500; color: var(--ui-muted); }
-.public-auth .auth-gender__options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.public-auth .auth-gender__option { position: relative; display: grid; place-items: center; min-height: 44px; border: 1px solid var(--ui-border); border-radius: var(--ui-radius); background: var(--ui-surface); color: var(--ui-text); cursor: pointer; }
-.public-auth .auth-gender__option.is-selected { border-color: var(--ui-primary); background: var(--ui-primary-soft); color: var(--ui-primary-hover); font-weight: 700; }
-.public-auth .auth-gender__option:focus-within { outline: 2px solid var(--ui-primary); outline-offset: 2px; }
-.public-auth .auth-form .auth-gender__option input[type=radio] { position: absolute; width: 1px; min-width: 1px; height: 1px; min-height: 1px; padding: 0; margin: 0; opacity: 0; }
 .public-auth .auth-lookup-form { display: grid; gap: 16px; min-width: 0; }
 .public-auth .auth-lookup-form label { display: grid; gap: 8px; }
 .public-auth .auth-lookup-form > .ui-button { width: 100%; min-height: 46px; }
 .public-auth .auth-field-error, .public-auth .status.error { color: var(--ui-danger); font-size: 12px; overflow-wrap: anywhere; }
 .public-auth .auth-agreements { background: var(--ui-surface); border: 1px solid var(--ui-border-soft); border-radius: var(--ui-card-radius); padding: 16px; }
 .public-auth .auth-agreement--all { border-color: var(--ui-border-soft); }
+.public-auth .auth-agreement-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-bottom: 12px; border-bottom: 1px solid var(--ui-border-soft); }
+.public-auth .auth-agreement-header > button { min-height: 40px; padding: 6px 8px; border: 0; background: transparent; color: var(--ui-primary); font-size: 12px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; white-space: nowrap; }
+.public-auth .auth-agreement-header > button:focus-visible { outline: 2px solid var(--ui-primary); outline-offset: 2px; }
 .public-auth .auth-agreement input { accent-color: var(--ui-primary); flex-shrink: 0; }
 .public-auth .auth-form--modern .auth-agreement { display: flex; align-items: center; gap: 8px; }
 .public-auth .auth-agreement-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-width: 0; }
 .public-auth .auth-agreement-row button { color: var(--ui-primary); flex-shrink: 0; width: auto; min-height: 32px; padding: 4px 8px; border: 0; box-shadow: none; background: transparent; }
 .public-auth .auth-agreement-detail { color: var(--ui-muted); background: var(--ui-bg); border-radius: var(--ui-radius); font-size: 12px; line-height: 1.8; }
+.public-auth .auth-agreement-public-link { margin: -4px 0 0; color: var(--ui-muted); font-size: 12px; line-height: 1.7; }
+.public-auth .auth-agreement-public-link a { color: var(--ui-primary); text-underline-offset: 3px; }
 .public-auth .auth-link-group { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; font-size: 12px; }
 .public-auth .auth-link a { color: var(--ui-muted); }
 .public-auth--support .recovery-result { background: var(--ui-primary-soft); border: 1px solid var(--ui-border-soft); border-radius: var(--ui-card-radius); padding: 16px; color: var(--ui-text); font-size: 13px; line-height: 1.8; overflow-wrap: anywhere; }

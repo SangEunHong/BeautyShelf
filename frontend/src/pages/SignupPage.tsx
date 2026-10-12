@@ -6,9 +6,10 @@ import '../styles/public-auth.css';
 import { Button } from '../components/ui/Button';
 import { AuthLayout } from '../components/auth/AuthLayout';
 import { PasswordVisibilityIcon } from '../components/auth/PasswordVisibilityIcon';
+import { AgreementDialog } from '../components/legal/AgreementDialog';
 
 type SignupFormErrors = Partial<
-  Record<'nickname' | 'name' | 'gender' | 'email' | 'emailVerification' | 'verificationCode' | 'password' | 'passwordConfirm' | 'agreements', string>
+  Record<'nickname' | 'name' | 'email' | 'emailVerification' | 'verificationCode' | 'password' | 'passwordConfirm' | 'agreements', string>
 >;
 
 function isValidPassword(password: string) {
@@ -24,7 +25,6 @@ function getPasswordError(password: string) {
 function validateSignupForm(
   email: string,
   name: string,
-  gender: 'MALE' | 'FEMALE' | null,
   nickname: string,
   nicknameAvailable: boolean,
   password: string,
@@ -38,7 +38,6 @@ function validateSignupForm(
 
   if (!name.trim()) errors.name = '이름을 입력해주세요.';
   else if (name.trim().length > 100) errors.name = '이름은 100자 이하로 입력해주세요.';
-  if (!gender) errors.gender = '성별을 선택해주세요.';
 
   if (!nickname.trim()) {
     errors.nickname = '닉네임을 입력해주세요.';
@@ -78,7 +77,6 @@ export function SignupPage() {
   const navigate = useNavigate();
   const [email, setEmail] = useState('');
   const [name, setName] = useState('');
-  const [gender, setGender] = useState<'MALE' | 'FEMALE' | null>(null);
   const [nickname, setNickname] = useState('');
   const [checkedNickname, setCheckedNickname] = useState('');
   const [nicknameCheckState, setNicknameCheckState] = useState<'idle' | 'checking' | 'available' | 'taken' | 'error'>('idle');
@@ -91,7 +89,7 @@ export function SignupPage() {
   const [termsAgreed, setTermsAgreed] = useState(false);
   const [privacyAgreed, setPrivacyAgreed] = useState(false);
   const [marketingAgreed, setMarketingAgreed] = useState(false);
-  const [openAgreement, setOpenAgreement] = useState<'terms' | 'privacy' | 'marketing' | null>(null);
+  const [agreementOpen, setAgreementOpen] = useState(false);
   const [verificationCode, setVerificationCode] = useState('');
   const [verificationEmail, setVerificationEmail] = useState('');
   const [emailVerified, setEmailVerified] = useState(false);
@@ -253,7 +251,6 @@ export function SignupPage() {
     const nextErrors = validateSignupForm(
       email,
       name,
-      gender,
       nickname,
       nicknameCheckState === 'available' && checkedNickname === nickname.trim(),
       password,
@@ -267,15 +264,12 @@ export function SignupPage() {
       return;
     }
 
-    if (!gender) return;
-
     setSubmitting(true);
 
     try {
       await signup({
         email: email.trim(),
         name: name.trim(),
-        gender,
         nickname: nickname.trim(),
         password,
         termsAgreed,
@@ -460,22 +454,6 @@ export function SignupPage() {
           {fieldErrors.name && <span className="auth-field-error">{fieldErrors.name}</span>}
         </label>
 
-        <fieldset className="auth-gender" aria-describedby={fieldErrors.gender ? 'signup-gender-error' : undefined}>
-          <legend>성별</legend>
-          <div className="auth-gender__options">
-            {([['MALE', '남성'], ['FEMALE', '여성']] as const).map(([value, label]) => (
-              <label className={`auth-gender__option${gender === value ? ' is-selected' : ''}`} key={value}>
-                <input checked={gender === value} name="gender" onChange={() => {
-                  setGender(value);
-                  setFieldErrors((current) => ({ ...current, gender: undefined }));
-                }} type="radio" value={value} />
-                <span>{label}</span>
-              </label>
-            ))}
-          </div>
-          {fieldErrors.gender && <span className="auth-field-error" id="signup-gender-error">{fieldErrors.gender}</span>}
-        </fieldset>
-
         <label>
           닉네임
           <div className="email-verification__row">
@@ -505,14 +483,17 @@ export function SignupPage() {
         </label>
 
         <section className="auth-agreements" aria-label="약관 동의">
-          <label className="auth-agreement auth-agreement--all">
-            <input
-              checked={allAgreed}
-              onChange={(event) => handleAllAgreedChange(event.target.checked)}
-              type="checkbox"
-            />
-            <span>전체 동의</span>
-          </label>
+          <div className="auth-agreement-header">
+            <label className="auth-agreement auth-agreement--all">
+              <input
+                checked={allAgreed}
+                onChange={(event) => handleAllAgreedChange(event.target.checked)}
+                type="checkbox"
+              />
+              <span>전체 동의</span>
+            </label>
+            <button aria-label="약관 전체보기" onClick={() => setAgreementOpen(true)} type="button">약관 전체보기</button>
+          </div>
 
           <div className="auth-agreement-list">
             <div className="auth-agreement-row">
@@ -527,16 +508,7 @@ export function SignupPage() {
                 />
                 <span>[필수] 이용약관 동의</span>
               </label>
-              <button onClick={() => setOpenAgreement(openAgreement === 'terms' ? null : 'terms')} type="button">
-                보기
-              </button>
             </div>
-            {openAgreement === 'terms' && (
-              <p className="auth-agreement-detail">
-                BeautyShelf 이용을 위해 필요한 기본 약관입니다. 서비스 이용, 계정 관리, 제품 정보 저장과 조회에
-                관한 내용을 포함하며 정식 약관으로 추후 교체될 수 있습니다.
-              </p>
-            )}
 
             <div className="auth-agreement-row">
               <label className="auth-agreement">
@@ -548,18 +520,9 @@ export function SignupPage() {
                   }}
                   type="checkbox"
                 />
-                <span>[필수] 개인정보 처리방침 동의</span>
+                <span>[필수] 개인정보 수집·이용 동의</span>
               </label>
-              <button onClick={() => setOpenAgreement(openAgreement === 'privacy' ? null : 'privacy')} type="button">
-                보기
-              </button>
             </div>
-            {openAgreement === 'privacy' && (
-              <p className="auth-agreement-detail">
-                회원 식별, 로그인, 제품 관리, 알림 제공을 위해 이메일과 닉네임 등 필요한 정보를 처리합니다. 실제
-                개인정보 처리방침 전문은 추후 서비스 정책에 맞게 보완됩니다.
-              </p>
-            )}
 
             <div className="auth-agreement-row">
               <label className="auth-agreement">
@@ -570,19 +533,7 @@ export function SignupPage() {
                 />
                 <span>[선택] 마케팅 정보 수신 동의</span>
               </label>
-              <button
-                onClick={() => setOpenAgreement(openAgreement === 'marketing' ? null : 'marketing')}
-                type="button"
-              >
-                보기
-              </button>
             </div>
-            {openAgreement === 'marketing' && (
-              <p className="auth-agreement-detail">
-                BeautyShelf의 새 기능, 이벤트, 관리 팁 등 선택 안내를 받을 수 있습니다. 동의하지 않아도 서비스
-                이용에는 제한이 없습니다.
-              </p>
-            )}
           </div>
 
           {fieldErrors.agreements && <span className="auth-field-error">{fieldErrors.agreements}</span>}
@@ -601,6 +552,7 @@ export function SignupPage() {
         </Button>
 
       </form>
+      {agreementOpen && <AgreementDialog kind="all" accountType="LOCAL" onClose={() => setAgreementOpen(false)} />}
     </AuthLayout>
     </div>
   );

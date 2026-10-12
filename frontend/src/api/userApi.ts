@@ -2,10 +2,8 @@ import { getApi, patchApi, postApi } from './client';
 import type { LoginType } from './authApi';
 
 export type NotificationSetting = {
-  expiryAlertEnabled: boolean;
   alertTime: string;
   expiredAlertEnabled: boolean;
-  chatbotAlertEnabled: boolean;
 };
 
 export type UserProfile = {
@@ -13,7 +11,6 @@ export type UserProfile = {
   email: string;
   nickname: string;
   name: string | null;
-  gender: 'MALE' | 'FEMALE' | null;
   loginType: LoginType;
   kakaoLinked: boolean;
   chatbotLinked: boolean;

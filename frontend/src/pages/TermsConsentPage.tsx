@@ -1,10 +1,12 @@
 import { FormEvent, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { agreeTerms } from '../api/authApi';
-import { updateSavedUser } from '../auth/authStore';
+import { getSavedUser, updateSavedUser } from '../auth/authStore';
 import '../styles/public-auth.css';
 import { Button } from '../components/ui/Button';
 import { AuthLayout } from '../components/auth/AuthLayout';
+import { AgreementDialog } from '../components/legal/AgreementDialog';
+import type { AgreementKind } from '../components/legal/LegalDocuments';
 
 type LocationState = {
   from?: {
@@ -19,7 +21,7 @@ export function TermsConsentPage() {
   const [termsAgreed, setTermsAgreed] = useState(false);
   const [privacyAgreed, setPrivacyAgreed] = useState(false);
   const [marketingAgreed, setMarketingAgreed] = useState(false);
-  const [openAgreement, setOpenAgreement] = useState<'terms' | 'privacy' | 'marketing' | null>(null);
+  const [openAgreement, setOpenAgreement] = useState<AgreementKind | null>(null);
   const [errorMessage, setErrorMessage] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
@@ -97,16 +99,10 @@ export function TermsConsentPage() {
                 />
                 <span><em className="terms-consent__required">필수</em> 이용약관 동의</span>
               </label>
-              <button aria-label="이용약관 보기" aria-expanded={openAgreement === 'terms'} onClick={() => setOpenAgreement(openAgreement === 'terms' ? null : 'terms')} type="button">
+              <button aria-label="이용약관 보기" onClick={() => setOpenAgreement('terms')} type="button">
                 보기
               </button>
             </div>
-            {openAgreement === 'terms' && (
-              <p className="auth-agreement-detail">
-                BeautyShelf는 화장품 보유 현황, 유통기한, 알림 관리를 돕는 서비스입니다. 사용자는 본인의
-                제품 정보를 정확하게 입력하고 서비스를 목적에 맞게 이용해야 합니다.
-              </p>
-            )}
 
             <div className="auth-agreement-row">
               <label className="auth-agreement">
@@ -118,18 +114,12 @@ export function TermsConsentPage() {
                   }}
                   type="checkbox"
                 />
-                <span><em className="terms-consent__required">필수</em> 개인정보 처리방침 동의</span>
+                <span><em className="terms-consent__required">필수</em> 개인정보 수집·이용 동의</span>
               </label>
-              <button aria-label="개인정보 처리방침 보기" aria-expanded={openAgreement === 'privacy'} onClick={() => setOpenAgreement(openAgreement === 'privacy' ? null : 'privacy')} type="button">
+              <button aria-label="개인정보 수집·이용 동의 보기" onClick={() => setOpenAgreement('collection')} type="button">
                 보기
               </button>
             </div>
-            {openAgreement === 'privacy' && (
-              <p className="auth-agreement-detail">
-                이메일, 닉네임, 로그인 정보와 사용자가 등록한 제품 정보는 계정 관리와 서비스 제공을 위해
-                사용됩니다. 자세한 보관 기간과 처리 기준은 정식 약관 문서로 보완할 예정입니다.
-              </p>
-            )}
 
             <div className="auth-agreement-row">
               <label className="auth-agreement">
@@ -141,24 +131,19 @@ export function TermsConsentPage() {
                 <span><em>선택</em> 마케팅 정보 수신 동의</span>
               </label>
               <button
-                aria-label="마케팅 정보 수신 약관 보기"
-                aria-expanded={openAgreement === 'marketing'}
-                onClick={() => setOpenAgreement(openAgreement === 'marketing' ? null : 'marketing')}
+                aria-label="마케팅 정보 수신 동의 보기"
+                onClick={() => setOpenAgreement('marketing')}
                 type="button"
               >
                 보기
               </button>
             </div>
-            {openAgreement === 'marketing' && (
-              <p className="auth-agreement-detail">
-                신기능, 이벤트, 서비스 안내를 받을 수 있습니다. 선택 동의하지 않아도 BeautyShelf 이용에는
-                제한이 없습니다.
-              </p>
-            )}
           </div>
 
           {errorMessage && <span className="auth-field-error">{errorMessage}</span>}
         </section>
+
+        <p className="auth-agreement-public-link"><Link to="/privacy">개인정보 처리방침</Link>은 언제든 열람할 수 있어요.</p>
 
         <p className="terms-consent__note">선택 항목에 동의하지 않아도 서비스를 이용할 수 있어요.</p>
 
@@ -166,6 +151,7 @@ export function TermsConsentPage() {
           {submitting ? '처리 중' : '동의하고 계속하기'}
         </Button>
       </form>
+      {openAgreement && <AgreementDialog kind={openAgreement} accountType={getSavedUser()?.loginType ?? 'KAKAO'} onClose={() => setOpenAgreement(null)} />}
     </AuthLayout>
     </div>
   );

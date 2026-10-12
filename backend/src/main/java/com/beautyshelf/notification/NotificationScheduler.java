@@ -29,7 +29,7 @@ public class NotificationScheduler {
         LocalDateTime now = LocalDateTime.ofInstant(clock.instant(), SEOUL);
         LocalTime currentMinute = now.toLocalTime().truncatedTo(ChronoUnit.MINUTES);
 
-        for (Long userId : notificationService.findEnabledUserIdsByAlertTime(currentMinute)) {
+        for (Long userId : notificationService.findUserIdsByAlertTime(currentMinute)) {
             try {
                 notificationService.generateNotificationsForUser(userId, now.toLocalDate());
             } catch (RuntimeException exception) {

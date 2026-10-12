@@ -113,7 +113,7 @@ export function LandingPage() {
 
       <footer className="public-landing__footer">
         <div><strong>BeautyShelf</strong><span>화장품 유통기한 관리 서비스</span></div>
-        <nav aria-label="하단 메뉴"><a href="#features">서비스 특징</a><Link to="/login">로그인</Link><Link to="/signup">회원가입</Link></nav>
+        <nav aria-label="하단 메뉴"><a href="#features">서비스 특징</a><Link to="/login">로그인</Link><Link to="/signup">회원가입</Link><Link to="/privacy">개인정보 처리방침</Link><Link to="/terms">이용약관</Link></nav>
         <small>© 2026 BeautyShelf. All rights reserved.</small>
       </footer>
     </main>

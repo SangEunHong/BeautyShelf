@@ -11,12 +11,13 @@ public record KakaoSkillResponse(
 
     private static final String VERSION = "2.0";
 
-    public static KakaoSkillResponse textWithWebButton(String text, String webAppUrl) {
+    public static KakaoSkillResponse textWithWebButton(String text, String webAppUrl, String thumbnailImageUrl) {
         return textWithBasicCard(
             text,
             "BeautyShelf",
             "웹앱에서 제품 목록과 상세 정보를 확인할 수 있어요.",
-            List.of(Button.webLink("웹앱 열기", webAppUrl))
+            List.of(Button.webLink("웹앱 열기", webAppUrl)),
+            thumbnailImageUrl
         );
     }
 
@@ -24,7 +25,8 @@ public record KakaoSkillResponse(
         String text,
         String cardTitle,
         String cardDescription,
-        List<Button> buttons
+        List<Button> buttons,
+        String thumbnailImageUrl
     ) {
         return new KakaoSkillResponse(
             VERSION,
@@ -34,6 +36,7 @@ public record KakaoSkillResponse(
                     Output.basicCard(new BasicCard(
                         cardTitle,
                         cardDescription,
+                        new Thumbnail(thumbnailImageUrl),
                         buttons
                     ))
                 ),
@@ -70,8 +73,12 @@ public record KakaoSkillResponse(
     public record BasicCard(
         String title,
         String description,
+        Thumbnail thumbnail,
         List<Button> buttons
     ) {
+    }
+
+    public record Thumbnail(String imageUrl) {
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)

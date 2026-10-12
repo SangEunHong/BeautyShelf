@@ -91,8 +91,17 @@ class NotificationMySqlIntegrationTest {
     void temporaryDatabaseHasAllMigrationsAndNotificationUniqueConstraint() {
         assertThat(jdbcTemplate.queryForObject("select database()", String.class))
             .startsWith("beautyshelf_notification_policy_integration_");
-        assertThat(flyway.info().applied()).hasSize(30);
-        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("30");
+        flyway.validate();
+        assertThat(flyway.info().applied()).hasSize(36);
+        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("36");
+
+        Long remainingDeadColumns = jdbcTemplate.queryForObject("""
+            select count(*) from information_schema.columns
+            where table_schema = database()
+              and table_name = 'user_notification_settings'
+              and column_name in ('expiry_alert_enabled', 'chatbot_alert_enabled')
+            """, Long.class);
+        assertThat(remainingDeadColumns).isZero();
 
         Long uniqueColumns = jdbcTemplate.queryForObject("""
             select count(*) from information_schema.statistics
@@ -289,17 +298,18 @@ class NotificationMySqlIntegrationTest {
     }
 
     @Test
-    void schedulerSelectionRespectsEnabledFlagAndAlertTime() {
+    void schedulerSelectionIgnoresExpiredToggleAndRespectsAlertTime() {
         User user = saveUser("settings");
         UserNotificationSetting setting = notificationSettingRepository.saveAndFlush(new UserNotificationSetting(user));
-        assertThat(notificationService.findEnabledUserIdsByAlertTime(LocalTime.of(7, 0))).contains(user.getId());
+        assertThat(notificationService.findUserIdsByAlertTime(LocalTime.of(7, 0))).contains(user.getId());
 
-        setting.update(false, LocalTime.of(7, 0), true, false);
+        setting.update(LocalTime.of(7, 0), false);
         notificationSettingRepository.saveAndFlush(setting);
-        assertThat(notificationService.findEnabledUserIdsByAlertTime(LocalTime.of(7, 0))).contains(user.getId());
-        setting.update(false, LocalTime.of(7, 0), false, false);
+        assertThat(notificationService.findUserIdsByAlertTime(LocalTime.of(7, 0))).contains(user.getId());
+        setting.update(LocalTime.of(11, 59), false);
         notificationSettingRepository.saveAndFlush(setting);
-        assertThat(notificationService.findEnabledUserIdsByAlertTime(LocalTime.of(7, 0))).doesNotContain(user.getId());
+        assertThat(notificationService.findUserIdsByAlertTime(LocalTime.of(7, 0))).doesNotContain(user.getId());
+        assertThat(notificationService.findUserIdsByAlertTime(LocalTime.of(11, 59))).contains(user.getId());
     }
 
     private User saveUser(String suffix) {

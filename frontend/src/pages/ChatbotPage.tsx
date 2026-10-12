@@ -12,46 +12,63 @@ import { StatusMessage } from '../components/ui/StatusMessage';
 import { AppIcon } from '../components/ui/AppIcon';
 
 type ConnectionState = 'DISCONNECTED' | 'PENDING' | 'CONNECTED' | 'EXPIRED';
-type CommandCategoryId = 'today' | 'expiry' | 'status' | 'products';
+type CommandCategoryId = 'today' | 'expiry' | 'products' | 'registration' | 'account' | 'help';
 type PendingConnectionCode = { code: string; expiresAt: string };
 
 const commandCategories: Array<{
   id: CommandCategoryId;
   label: string;
   description: string;
-  commands: string[];
+  commands: Array<{ text: string; description: string }>;
 }> = [
   {
     id: 'today',
     label: '오늘의 추천',
-    description: '오늘 먼저 사용하면 좋은 제품을 확인합니다.',
-    commands: ['오늘 뭐부터 써야 해?'],
+    description: '보유 제품 중 권장 사용기한이 가까운 제품을 먼저 확인합니다.',
+    commands: [{ text: '오늘 뭐부터 써야 해?', description: '먼저 사용해야 할 보유분을 기한 순으로 확인해요.' }],
   },
   {
     id: 'expiry',
     label: '기한 관리',
-    description: '임박했거나 이미 만료된 제품을 확인합니다.',
-    commands: ['임박 제품 알려줘', '만료 제품 보여줘'],
-  },
-  {
-    id: 'status',
-    label: '제품 상태',
-    description: '현재 사용 중인 제품을 확인합니다.',
-    commands: ['사용중인 제품 보여줘'],
+    description: '기한이 30일 이내로 남았거나 이미 지난 보유분을 확인합니다.',
+    commands: [
+      { text: '임박 제품 알려줘', description: '사용기한이 30일 이내인 제품을 확인해요.' },
+      { text: '만료 제품 보여줘', description: '사용기한이 지난 제품을 확인해요.' },
+    ],
   },
   {
     id: 'products',
-    label: '내 제품',
-    description: '보유 제품, 챗봇 간편 등록과 계정 연결 정보를 관리합니다.',
+    label: '제품 조회',
+    description: '등록한 보유 제품과 현재 사용 중인 제품을 확인합니다.',
     commands: [
-      '내 제품 목록',
-      '제품 등록',
-      '간편 등록 방법',
-      '간편등록 브랜드 / 제품명 / 유통기한 / 수량 / 미개봉',
-      '간편등록 브랜드 / 제품명 / 유통기한 / 수량 / 사용중 / 개봉일',
-      '연결 상태',
-      '연결 해제',
+      { text: '내 제품 목록', description: '보유 중인 제품을 최대 5개까지 확인해요.' },
+      { text: '사용중인 제품 보여줘', description: '현재 사용 중인 보유분을 확인해요.' },
     ],
+  },
+  {
+    id: 'registration',
+    label: '제품 등록',
+    description: '제품 등록 안내를 보거나, 내 제품 정보로 간편 등록하는 형식을 확인합니다.',
+    commands: [
+      { text: '제품 등록', description: '챗봇 간편 등록과 웹앱 등록 방법을 안내해요.' },
+      { text: '간편 등록 방법', description: '브랜드·제품명·날짜 등을 입력하는 형식과 예시를 확인해요.' },
+    ],
+  },
+  {
+    id: 'account',
+    label: '계정 연결',
+    description: '연결 코드 입력 방법과 현재 연결 상태를 확인하거나 챗봇 연결을 해제합니다.',
+    commands: [
+      { text: '연결', description: '웹에서 발급한 코드를 입력하는 형식을 안내해요.' },
+      { text: '연결 상태', description: 'BeautyShelf 계정이 연결되어 있는지 확인해요.' },
+      { text: '연결 해제', description: '현재 카카오톡 챗봇 연결을 해제해요.' },
+    ],
+  },
+  {
+    id: 'help',
+    label: '도움말',
+    description: '연결된 계정에서 챗봇에 물어볼 수 있는 주요 명령을 확인합니다.',
+    commands: [{ text: '도움말', description: '챗봇에서 사용할 수 있는 명령 예시를 확인해요.' }],
   },
 ];
 
@@ -392,62 +409,61 @@ export function ChatbotPage() {
           )}
         </article>
 
-        {connectionState === 'CONNECTED' ? (
+        <div className="bot-view-command-column">
+          {connectionState !== 'CONNECTED' && (
+            <article className="ui-card ui-card--default bot-view-guide-card">
+              <div>
+                <p className="ui-eyebrow">HOW IT WORKS</p>
+                <h2>연결 방법</h2>
+                <p>연결 코드를 발급한 뒤 카카오톡에 <strong>연결 ABC123</strong> 형식으로 입력해 주세요.</p>
+              </div>
+              <ol>
+                <li><span>1</span><div><strong>연결 코드 발급</strong><p>웹에서 연결 코드를 발급합니다.</p></div></li>
+                <li><span>2</span><div><strong>카카오톡 채널 열기</strong><p>카카오톡 채널을 열어 채팅을 시작합니다.</p></div></li>
+                <li><span>3</span><div><strong>연결 문구 입력</strong><p>‘연결 ABC123’처럼 연결 다음에 한 칸을 띄워 입력합니다.</p></div></li>
+              </ol>
+            </article>
+          )}
           <article className="ui-card ui-card--default bot-view-command-card">
             <div className="bot-view-command-card__heading">
               <p className="ui-eyebrow">COMMANDS</p>
               <h2>무엇을 확인할까요?</h2>
               <p>카테고리를 선택하면 카카오톡에서 사용할 수 있는 명령어를 확인할 수 있습니다.</p>
             </div>
-            <div aria-label="챗봇 명령어 카테고리" className="bot-view-command-tabs" role="tablist">
+            <div aria-label="챗봇 명령어 카테고리" className="bot-view-command-tabs" role="group">
               {commandCategories.map((category) => (
                 <button
-                  aria-selected={selectedCategory === category.id}
+                  aria-pressed={selectedCategory === category.id}
                   className={selectedCategory === category.id ? 'is-selected' : ''}
-                  id={`chatbot-command-tab-${category.id}`}
                   key={category.id}
                   onClick={() => setSelectedCategory(category.id)}
-                  role="tab"
                   type="button"
                 >
                   {category.label}
                 </button>
               ))}
             </div>
-            <section
-              aria-labelledby={`chatbot-command-tab-${selectedCommands.id}`}
-              className="bot-view-command-panel"
-              role="tabpanel"
-            >
+            <section aria-live="polite" className="bot-view-command-panel">
               <div>
                 <h3>{selectedCommands.label}</h3>
                 <p>{selectedCommands.description}</p>
               </div>
               <div className="bot-view-command-list">
                 {selectedCommands.commands.map((command) => (
-                  <button key={command} onClick={() => void handleCopy(command, '명령어를 복사했습니다.')} type="button">
-                    <span>{command}</span>
-                    <small>복사</small>
+                  <button aria-label={`${command.text} 복사`} key={command.text}
+                    onClick={() => void handleCopy(command.text, '명령어를 복사했습니다.')} type="button">
+                    <span className="bot-view-command-list__content">
+                      <strong>{command.text}</strong>
+                      <span>{command.description}</span>
+                    </span>
+                    <small aria-hidden="true">복사</small>
                   </button>
                 ))}
               </div>
               <p className="bot-view-command-panel__tip">명령어를 눌러 복사한 뒤 카카오톡 채팅창에 붙여넣어 보세요.</p>
             </section>
           </article>
-        ) : (
-          <article className="ui-card ui-card--default bot-view-guide-card">
-            <div>
-              <p className="ui-eyebrow">HOW IT WORKS</p>
-              <h2>연결 방법</h2>
-              <p>연결 코드를 발급한 뒤 카카오톡에 <strong>연결 ABC123</strong> 형식으로 입력해 주세요.</p>
-            </div>
-            <ol>
-              <li><span>1</span><div><strong>연결 코드 발급</strong><p>웹에서 연결 코드를 발급합니다.</p></div></li>
-              <li><span>2</span><div><strong>카카오톡 채널 열기</strong><p>카카오톡 채널을 열어 채팅을 시작합니다.</p></div></li>
-              <li><span>3</span><div><strong>연결 문구 입력</strong><p>‘연결 ABC123’처럼 연결 다음에 한 칸을 띄워 입력합니다.</p></div></li>
-            </ol>
-          </article>
-        )}
+        </div>
       </section>
 
       {disconnectModalOpen && (

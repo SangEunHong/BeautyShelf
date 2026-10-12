@@ -49,15 +49,17 @@ public class UserProfileService {
     public UserProfileResponse updateProfile(Long userId, UpdateUserProfileRequest request) {
         User user = getUser(userId);
         String nickname = request.nickname().trim();
-        validateNickname(nickname);
-        if (!nickname.equals(user.getNickname()) && userRepository.existsByNicknameAndIdNot(nickname, userId)) {
-            throw new DuplicateNicknameException();
-        }
-        user.updateNickname(nickname);
-        try {
-            userRepository.flush();
-        } catch (org.springframework.dao.DataIntegrityViolationException exception) {
-            throw new DuplicateNicknameException();
+        if (!nickname.equals(user.getNickname())) {
+            validateNickname(nickname);
+            if (userRepository.existsByNicknameAndIdNot(nickname, userId)) {
+                throw new DuplicateNicknameException();
+            }
+            user.updateNickname(nickname);
+            try {
+                userRepository.flush();
+            } catch (org.springframework.dao.DataIntegrityViolationException exception) {
+                throw new DuplicateNicknameException();
+            }
         }
         UserNotificationSetting setting = getOrCreateNotificationSetting(user);
         return UserProfileResponse.of(
@@ -110,10 +112,8 @@ public class UserProfileService {
     ) {
         UserNotificationSetting setting = getOrCreateNotificationSetting(getUser(userId));
         setting.update(
-            request.expiryAlertEnabled(),
             request.alertTime(),
-            request.expiredAlertEnabled(),
-            request.chatbotAlertEnabled()
+            request.expiredAlertEnabled()
         );
         return NotificationSettingResponse.from(setting);
     }

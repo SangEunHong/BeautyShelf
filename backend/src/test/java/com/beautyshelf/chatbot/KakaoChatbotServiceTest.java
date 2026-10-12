@@ -149,6 +149,8 @@ public class KakaoChatbotServiceTest {
         assertThat(simpleText(response)).contains("예) 연결 ABC123");
         assertThat(simpleText(response)).doesNotContain("`연결 코드`");
         assertThat(webButtonUrl(response)).isEqualTo("http://localhost:5173");
+        assertThat(thumbnailImageUrl(response))
+            .isEqualTo("http://localhost:5173/beautyshelf-chatbot-fallback.png");
     }
 
     @Test
@@ -156,6 +158,7 @@ public class KakaoChatbotServiceTest {
         User user = userWithId(20L);
         KakaoChatbotUser chatbotUser = new KakaoChatbotUser(user, "bot-user-1", LocalDateTime.now(FIXED_CLOCK));
         ProductUnit unit = productUnit(user, "라네즈", "크림", LocalDate.now(FIXED_CLOCK).plusDays(7));
+        unit.getProduct().updateImage("https://images.example.test/cream.jpg", null, null, null);
         when(kakaoChatbotUserRepository.findByBotUserKeyAndActiveTrue("bot-user-1")).thenReturn(Optional.of(chatbotUser));
         when(productUnitRepository.findByProductUserId(20L)).thenReturn(List.of(unit));
 
@@ -165,6 +168,35 @@ public class KakaoChatbotServiceTest {
         assertThat(simpleText(response)).contains("라네즈 크림");
         assertThat(simpleText(response)).contains("D-7");
         assertThat(webButtonUrl(response)).isEqualTo("http://localhost:5173");
+        assertThat(thumbnailImageUrl(response)).isEqualTo("https://images.example.test/cream.jpg");
+    }
+
+    @Test
+    public void skillRoutesEveryCommandDisplayedOnTheWebGuide() {
+        User user = userWithId(20L);
+        KakaoChatbotUser chatbotUser = new KakaoChatbotUser(user, "bot-user-1", LocalDateTime.now(FIXED_CLOCK));
+        when(kakaoChatbotUserRepository.findByBotUserKeyAndActiveTrue("bot-user-1"))
+            .thenReturn(Optional.of(chatbotUser));
+        when(userRepository.findById(20L)).thenReturn(Optional.of(user));
+
+        String[][] commands = {
+            {"오늘 뭐부터 써야 해?", "오늘 먼저 써야 할 제품"},
+            {"임박 제품 알려줘", "임박 제품"},
+            {"만료 제품 보여줘", "만료 제품"},
+            {"내 제품 목록", "등록된 제품이 없어요"},
+            {"사용중인 제품 보여줘", "사용중 제품"},
+            {"제품 등록", "간단한 제품 등록"},
+            {"간편 등록 방법", "간편 등록은 아래 형식"},
+            {"연결", "연결’ 다음에 한 칸"},
+            {"연결 상태", "계정과 연결되어 있어요"},
+            {"도움말", "이렇게 물어볼 수 있어요"},
+            {"연결 해제", "챗봇 연결을 해제했어요"}
+        };
+
+        for (String[] command : commands) {
+            KakaoSkillResponse response = kakaoChatbotService.handleSkill(skillRequest("bot-user-1", command[0]));
+            assertThat(simpleText(response)).as(command[0]).contains(command[1]);
+        }
     }
 
     private KakaoSkillRequest skillRequest(String botUserKey, String utterance) {
@@ -210,5 +242,9 @@ public class KakaoChatbotServiceTest {
 
     private String webButtonUrl(KakaoSkillResponse response) {
         return response.template().outputs().get(1).basicCard().buttons().get(0).webLinkUrl();
+    }
+
+    private String thumbnailImageUrl(KakaoSkillResponse response) {
+        return response.template().outputs().get(1).basicCard().thumbnail().imageUrl();
     }
 }

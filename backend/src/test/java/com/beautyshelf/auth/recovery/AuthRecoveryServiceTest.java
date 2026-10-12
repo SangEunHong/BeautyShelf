@@ -49,7 +49,7 @@ public class AuthRecoveryServiceTest {
     @Test
     public void findIdReturnsMaskedEmails() {
         User member = user(1L, "beauty@example.com", "nickname");
-        member.setSignupPersonalInfo("Beauty", com.beautyshelf.user.Gender.FEMALE);
+        member.setSignupPersonalInfo("Beauty");
         when(userRepository.findAllByNameAndNickname("Beauty", "nickname"))
             .thenReturn(List.of(member));
 
@@ -70,7 +70,7 @@ public class AuthRecoveryServiceTest {
     @Test
     public void emailLookupSendsOnlyToAccountEmailAndRevealsFullEmailAfterVerification() {
         User member = user(1L, "beauty@example.com", "nickname");
-        member.setSignupPersonalInfo("Beauty", com.beautyshelf.user.Gender.FEMALE);
+        member.setSignupPersonalInfo("Beauty");
         when(userRepository.findAllByNameAndNickname("Beauty", "nickname")).thenReturn(List.of(member));
         when(emailVerificationService.sendEmailLookupCode("beauty@example.com"))
             .thenReturn(new EmailVerificationResponse(false, "sent"));

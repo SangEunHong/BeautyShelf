@@ -58,8 +58,8 @@ public class NotificationService {
     }
 
     @Transactional(readOnly = true)
-    public List<Long> findEnabledUserIdsByAlertTime(LocalTime alertTime) {
-        return notificationSettingRepository.findEnabledUserIdsByAlertTime(
+    public List<Long> findUserIdsByAlertTime(LocalTime alertTime) {
+        return notificationSettingRepository.findUserIdsByAlertTime(
             alertTime,
             UserNotificationSetting.DEFAULT_ALERT_TIME
         );
@@ -239,13 +239,13 @@ public class NotificationService {
     }
 
     private boolean isNotificationEnabled(ProductUnit unit, NotificationType notificationType) {
-        Optional<UserNotificationSetting> setting = notificationSettingRepository.findByUserId(unit.getProduct().getUser().getId());
-        if (setting.isEmpty()) {
+        if (notificationType != NotificationType.EXPIRED
+            && notificationType != NotificationType.OPEN_AFTER_EXPIRY_DECISION) {
             return true;
         }
-        boolean afterDeadline = notificationType == NotificationType.EXPIRED
-            || notificationType == NotificationType.OPEN_AFTER_EXPIRY_DECISION;
-        return afterDeadline ? setting.get().isExpiredAlertEnabled() : setting.get().isExpiryAlertEnabled();
+        return notificationSettingRepository.findByUserId(unit.getProduct().getUser().getId())
+            .map(UserNotificationSetting::isExpiredAlertEnabled)
+            .orElse(true);
     }
 
     private NotificationResponse toResponse(Notification notification, LocalDate baseDate) {

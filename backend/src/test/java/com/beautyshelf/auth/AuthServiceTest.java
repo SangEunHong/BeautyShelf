@@ -14,7 +14,6 @@ import com.beautyshelf.auth.email.EmailVerificationService;
 import com.beautyshelf.security.AccountStatusException;
 import com.beautyshelf.security.JwtTokenProvider;
 import com.beautyshelf.user.LoginType;
-import com.beautyshelf.user.Gender;
 import com.beautyshelf.user.User;
 import com.beautyshelf.user.UserRepository;
 import com.beautyshelf.user.UserRole;
@@ -54,7 +53,6 @@ class AuthServiceTest {
             "user@example.com",
             "password!",
             "Example Name",
-            Gender.FEMALE,
             "User",
             true,
             true,
@@ -72,11 +70,10 @@ class AuthServiceTest {
         ArgumentCaptor<User> captor = ArgumentCaptor.forClass(User.class);
         verify(userRepository).saveAndFlush(captor.capture());
         assertThat(captor.getValue().getName()).isEqualTo("Example Name");
-        assertThat(captor.getValue().getGender()).isEqualTo(Gender.FEMALE);
         assertThat(captor.getValue().getRole()).isEqualTo(UserRole.USER);
         assertThat(captor.getValue().getStatus()).isEqualTo(UserStatus.ACTIVE);
         assertThat(Arrays.stream(SignupRequest.class.getRecordComponents()).map(component -> component.getName()))
-            .doesNotContain("role", "status");
+            .doesNotContain("role", "status", "gender");
         assertThat(Arrays.stream(com.beautyshelf.user.UserResponse.class.getRecordComponents())
             .map(component -> component.getName()))
             .contains("role", "status")
@@ -86,7 +83,7 @@ class AuthServiceTest {
     @Test
     void signupRejectsDuplicateNicknameBeforeConsumingEmailVerification() {
         SignupRequest request = new SignupRequest("user@example.com", "password!", "Beauty",
-            Gender.FEMALE, "Taken", true, true, false);
+            "Taken", true, true, false);
         when(userRepository.existsByNickname("Taken")).thenReturn(true);
 
         assertThatThrownBy(() -> authService.signup(request))

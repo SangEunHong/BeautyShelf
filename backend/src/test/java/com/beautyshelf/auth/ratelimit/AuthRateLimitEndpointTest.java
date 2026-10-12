@@ -171,9 +171,9 @@ class AuthRateLimitEndpointTest {
     }
 
     @Test
-    void invalidSignupGenderIsRejectedBeforeSignupService() throws Exception {
+    void missingSignupNameIsRejectedBeforeSignupService() throws Exception {
         String body = "{\"email\":\"new@example.com\",\"password\":\"password!\","
-            + "\"name\":\"Beauty\",\"gender\":\"OTHER\",\"nickname\":\"Beauty\","
+            + "\"nickname\":\"Beauty\","
             + "\"termsAgreed\":true,\"privacyAgreed\":true}";
         mockMvc.perform(post("/api/auth/signup").contentType(MediaType.APPLICATION_JSON).content(body))
             .andExpect(status().isBadRequest());
@@ -183,7 +183,7 @@ class AuthRateLimitEndpointTest {
     @Test
     void signupSourceIsLimitedBeforeSignupService() throws Exception {
         String body = "{\"email\":\"new@example.com\",\"password\":\"password!\","
-            + "\"name\":\"New Name\",\"gender\":\"FEMALE\",\"nickname\":\"New\","
+            + "\"name\":\"New Name\",\"nickname\":\"New\","
             + "\"termsAgreed\":true,\"privacyAgreed\":true}";
         for (int i = 0; i < 2; i++) {
             mockMvc.perform(post("/api/auth/signup").contentType(MediaType.APPLICATION_JSON).content(body))

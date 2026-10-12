@@ -72,7 +72,7 @@ public class AuthService {
             marketingAgreed ? agreedAt : null
         );
 
-        user.setSignupPersonalInfo(request.name().trim(), request.gender());
+        user.setSignupPersonalInfo(request.name().trim());
 
         User savedUser;
         try {
@@ -90,7 +90,7 @@ public class AuthService {
             throw new IllegalArgumentException("이용약관에 동의해주세요.");
         }
         if (!Boolean.TRUE.equals(request.privacyAgreed())) {
-            throw new IllegalArgumentException("개인정보 처리방침에 동의해주세요.");
+            throw new IllegalArgumentException("개인정보 수집·이용에 동의해주세요.");
         }
     }
 
@@ -108,7 +108,7 @@ public class AuthService {
             throw new IllegalArgumentException("이용약관에 동의해주세요.");
         }
         if (!Boolean.TRUE.equals(request.privacyAgreed())) {
-            throw new IllegalArgumentException("개인정보 처리방침에 동의해주세요.");
+            throw new IllegalArgumentException("개인정보 수집·이용에 동의해주세요.");
         }
 
         User user = userRepository.findById(userId)

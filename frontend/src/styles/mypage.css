@@ -19,6 +19,14 @@
 .account-summary dd { margin: 0; overflow-wrap: anywhere; }
 .account-form, .account-modal__fields { display: grid; gap: calc(var(--ui-space) * 2); }
 .account-form > label, .account-modal__fields > label { display: grid; gap: var(--ui-space); min-width: 0; font-size: 13px; font-weight: 500; }
+.account-nickname-field { display: grid; gap: var(--ui-space); min-width: 0; }
+.account-nickname-field > label { font-size: 13px; font-weight: 500; }
+.account-nickname-row { display: flex; align-items: center; gap: var(--ui-space); min-width: 0; }
+.account-nickname-row > input { flex: 1; min-width: 0; }
+.account-view .account-nickname-row > .ui-button { width: auto; flex: 0 0 auto; }
+.account-inline-feedback { margin: 0; font-size: 12px; font-weight: 400; line-height: 1.7; }
+.account-inline-feedback.is-error, .account-form .account-inline-feedback.is-error, .account-form .account-password-helper.is-error { color: var(--ui-danger); }
+.account-inline-feedback.is-success, .account-form .account-password-helper.is-success { color: var(--ui-success); }
 .account-view input:not([type=checkbox]) { width: 100%; min-width: 0; font-size: 14px; }
 .account-form small, .account-modal__fields small { color: var(--ui-muted); font-size: 11px; font-weight: 400; line-height: 1.7; }
 .account-view .account-form > .ui-button { justify-self: end; width: auto; }
@@ -29,8 +37,23 @@
 .account-toggle input[type=checkbox]::before { content: ''; position: absolute; width: 16px; height: 16px; left: 2px; top: 2px; border-radius: 50%; background: var(--ui-surface); box-shadow: var(--ui-shadow); transition: transform .15s; }
 .account-toggle input[type=checkbox]:checked { background: var(--ui-primary); border-color: var(--ui-primary); }
 .account-toggle input[type=checkbox]:checked::before { transform: translateX(18px); }
-.account-time { padding: calc(var(--ui-space) * 2); background: var(--ui-bg); border-radius: var(--ui-radius); border: 1px solid var(--ui-border-soft); }
-.account-time input { max-width: 220px; }
+.account-notification-info, .account-time { display: grid; gap: var(--ui-space); padding: calc(var(--ui-space) * 2); background: var(--ui-bg); border-radius: var(--ui-radius); border: 1px solid var(--ui-border-soft); }
+.account-notification-info strong, .account-time > span, .account-toggle strong { font-size: 13px; font-weight: 600; }
+.account-notification-info p { color: var(--ui-muted); font-size: 12px; line-height: 1.7; }
+.account-toggle span small { display: block; margin-top: 4px; }
+.account-time-picker { position: relative; width: min(100%, 280px); }
+.account-time-picker__trigger { display: flex; align-items: center; justify-content: space-between; gap: var(--ui-space); width: 100%; min-height: 42px; padding: 8px 12px; border: 1px solid var(--ui-border); border-radius: var(--ui-radius); background: var(--ui-surface); color: var(--ui-text); text-align: left; cursor: pointer; }
+.account-time-picker__trigger span:last-child { color: var(--ui-primary); font-size: 20px; }
+.account-time-picker__popover { position: absolute; z-index: 20; top: calc(100% + 8px); left: 0; width: min(320px, calc(100vw - 64px)); padding: calc(var(--ui-space) * 2); border: 1px solid var(--ui-border); border-radius: var(--ui-radius); background: var(--ui-surface); box-shadow: var(--ui-shadow); }
+.account-time-picker__period { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; padding: 4px; border-radius: var(--ui-radius); background: var(--ui-bg); }
+.account-time-picker__period button, .account-time-picker__actions button { min-height: 40px; border: 1px solid transparent; border-radius: var(--ui-radius); background: transparent; color: var(--ui-text); cursor: pointer; }
+.account-time-picker__period button.is-selected { border-color: var(--ui-primary); background: var(--ui-primary-soft); color: var(--ui-primary-hover); font-weight: 600; }
+.account-time-picker__fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ui-space); margin-top: calc(var(--ui-space) * 2); }
+.account-time-picker__fields .custom-select { min-width: 0; }
+.account-time-picker__actions { display: flex; justify-content: flex-end; gap: var(--ui-space); margin-top: calc(var(--ui-space) * 2); }
+.account-time-picker__actions button { padding: 0 calc(var(--ui-space) * 2); }
+.account-time-picker__actions .is-primary { background: var(--ui-primary); color: var(--ui-surface); }
+.account-time-picker__trigger:focus-visible, .account-time-picker__popover button:focus-visible { outline: 2px solid var(--ui-primary); outline-offset: 2px; }
 .account-password-notice { padding: calc(var(--ui-space) * 2); background: var(--ui-bg); border-radius: var(--ui-radius); color: var(--ui-muted); font-size: 13px; line-height: 1.8; }
 .account-password-confirmed, .account-password-message.is-success { color: var(--ui-success); font-size: 12px; line-height: 1.7; }
 .account-password-message.is-error { color: var(--ui-danger); font-size: 12px; line-height: 1.7; }

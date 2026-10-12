@@ -34,10 +34,6 @@ public class User {
     private String name;
 
     @Enumerated(EnumType.STRING)
-    @Column(length = 10)
-    private Gender gender;
-
-    @Enumerated(EnumType.STRING)
     @Column(name = "login_type", nullable = false, length = 30)
     private LoginType loginType;
 
@@ -190,10 +186,6 @@ public class User {
         return name;
     }
 
-    public Gender getGender() {
-        return gender;
-    }
-
     public LoginType getLoginType() {
         return loginType;
     }
@@ -258,9 +250,8 @@ public class User {
         this.nickname = nickname;
     }
 
-    public void setSignupPersonalInfo(String name, Gender gender) {
+    public void setSignupPersonalInfo(String name) {
         this.name = name;
-        this.gender = gender;
     }
 
     public void updatePassword(String password) {

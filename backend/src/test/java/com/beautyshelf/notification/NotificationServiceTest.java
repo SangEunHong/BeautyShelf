@@ -12,12 +12,14 @@ import com.beautyshelf.product.Product;
 import com.beautyshelf.product.ProductUnit;
 import com.beautyshelf.product.ProductUnitRepository;
 import com.beautyshelf.user.User;
+import com.beautyshelf.user.UserNotificationSetting;
 import com.beautyshelf.user.UserNotificationSettingRepository;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
@@ -107,8 +109,41 @@ public class NotificationServiceTest {
         assertThat(notification.getTitle()).isEqualTo(notification.getMessage());
     }
 
+    @Test
+    public void expiredAlertsOffStillCreatesAllRequiredThresholds() {
+        LocalDate baseDate = LocalDate.of(2026, 6, 30);
+        List<ProductUnit> units = List.of(
+            unit(31L, baseDate.plusDays(90)), unit(32L, baseDate.plusDays(60)),
+            unit(33L, baseDate.plusDays(30)), unit(34L, baseDate.plusDays(7)),
+            unit(35L, baseDate), unit(36L, baseDate.minusDays(1))
+        );
+        when(productUnitRepository.findByUsageStatusIn(anyList())).thenReturn(units);
+        UserNotificationSetting setting = mock(UserNotificationSetting.class);
+        when(notificationSettingRepository.findByUserId(42L)).thenReturn(Optional.of(setting));
+
+        assertThat(notificationService.generateNotifications(baseDate)).isEqualTo(5);
+        ArgumentCaptor<Notification> captor = ArgumentCaptor.forClass(Notification.class);
+        verify(notificationRepository, org.mockito.Mockito.times(5)).saveAndFlush(captor.capture());
+        assertThat(captor.getAllValues()).extracting(Notification::getNotificationType)
+            .containsExactlyInAnyOrder(NotificationType.D_90, NotificationType.D_60,
+                NotificationType.D_30, NotificationType.D_7, NotificationType.D_DAY);
+    }
+
+    @Test
+    public void expiredAlertsOffSuppressesOpenedExpirationDecision() {
+        LocalDate baseDate = LocalDate.of(2026, 6, 30);
+        ProductUnit unit = openedUnit(40L, baseDate.plusDays(30), baseDate.minusMonths(1).minusDays(1));
+        when(productUnitRepository.findByUsageStatusIn(anyList())).thenReturn(List.of(unit));
+        UserNotificationSetting setting = mock(UserNotificationSetting.class);
+        when(notificationSettingRepository.findByUserId(42L)).thenReturn(Optional.of(setting));
+
+        assertThat(notificationService.generateNotifications(baseDate)).isZero();
+        verify(notificationRepository, never()).saveAndFlush(any(Notification.class));
+    }
+
     private ProductUnit unit(Long id, LocalDate expirationDate) {
         User user = mock(User.class);
+        when(user.getId()).thenReturn(42L);
         Product product = mock(Product.class);
         ProductUnit unit = mock(ProductUnit.class);
 
@@ -125,6 +160,7 @@ public class NotificationServiceTest {
 
     private ProductUnit openedUnit(Long id, LocalDate expirationDate, LocalDate openedDate) {
         User user = mock(User.class);
+        when(user.getId()).thenReturn(42L);
         Product product = mock(Product.class);
         ProductUnit unit = mock(ProductUnit.class);
 

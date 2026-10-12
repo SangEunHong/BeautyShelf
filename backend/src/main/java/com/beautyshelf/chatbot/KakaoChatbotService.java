@@ -103,7 +103,9 @@ public class KakaoChatbotService {
         if (result.response() != null) {
             return result.response();
         }
-        return KakaoSkillResponse.textWithWebButton(result.text(), webAppUrl);
+        return KakaoSkillResponse.textWithWebButton(
+            result.text(), webAppUrl, thumbnailImageUrl(result.thumbnailImageUrl())
+        );
     }
 
     @Transactional
@@ -153,16 +155,16 @@ public class KakaoChatbotService {
             return summarizeProducts(user.getId());
         }
         if (normalized.contains("임박")) {
-            return new SkillResult(user, summarizeUnits(user.getId(), "임박 제품", this::isExpiring));
+            return summarizeUnits(user, "임박 제품", this::isExpiring);
         }
         if (normalized.contains("만료")) {
-            return new SkillResult(user, summarizeUnits(user.getId(), "만료 제품", this::isExpired));
+            return summarizeUnits(user, "만료 제품", this::isExpired);
         }
         if (normalized.contains("사용중") || normalized.contains("사용 중")) {
-            return new SkillResult(user, summarizeUnits(user.getId(), "사용중 제품", unit -> unit.getUsageStatus() == UsageStatus.IN_USE));
+            return summarizeUnits(user, "사용중 제품", unit -> unit.getUsageStatus() == UsageStatus.IN_USE);
         }
         if (normalized.contains("오늘") || normalized.contains("먼저") || normalized.contains("뭐부터")) {
-            return new SkillResult(user, summarizeUnits(user.getId(), "오늘 먼저 써야 할 제품", this::isActiveUnit));
+            return summarizeUnits(user, "오늘 먼저 써야 할 제품", this::isActiveUnit);
         }
 
         return new SkillResult(user, "이렇게 물어볼 수 있어요.\n- 임박 제품 알려줘\n- 만료 제품 보여줘\n- 사용중인 제품 보여줘\n- 오늘 뭐부터 써야 해?\n- 내 제품 목록\n- 제품 등록");
@@ -293,7 +295,8 @@ public class KakaoChatbotService {
                 List.of(
                     KakaoSkillResponse.Button.message("간편 등록 방법 보기", "간편 등록 방법"),
                     KakaoSkillResponse.Button.webLink("제품 등록하러 가기", webAppPath("/products/new"))
-                )
+                ),
+                thumbnailImageUrl(null)
             )
         );
     }
@@ -315,7 +318,8 @@ public class KakaoChatbotService {
                 text,
                 "간편 등록 방법",
                 "자세한 정보와 이미지는 웹앱에서 추가할 수 있어요.",
-                List.of(KakaoSkillResponse.Button.webLink("제품 등록하러 가기", webAppPath("/products/new")))
+                List.of(KakaoSkillResponse.Button.webLink("제품 등록하러 가기", webAppPath("/products/new"))),
+                thumbnailImageUrl(null)
             )
         );
     }
@@ -364,7 +368,8 @@ public class KakaoChatbotService {
                     text,
                     "간편 등록 완료",
                     "등록한 제품을 웹앱에서 확인하고 추가 정보를 채워보세요.",
-                    List.of(KakaoSkillResponse.Button.webLink("제품 보러가기", webAppPath("/products")))
+                    List.of(KakaoSkillResponse.Button.webLink("제품 보러가기", webAppPath("/products"))),
+                    thumbnailImageUrl(null)
                 )
             );
         } catch (IllegalArgumentException | IllegalStateException exception) {
@@ -379,7 +384,8 @@ public class KakaoChatbotService {
                     List.of(
                         KakaoSkillResponse.Button.message("간편 등록 방법 보기", "간편 등록 방법"),
                         KakaoSkillResponse.Button.webLink("제품 등록하러 가기", webAppPath("/products/new"))
-                    )
+                    ),
+                    thumbnailImageUrl(null)
                 )
             );
         }
@@ -482,7 +488,8 @@ public class KakaoChatbotService {
                     text,
                     "제품 등록",
                     "웹앱에서 자세한 제품 정보를 등록할 수 있어요.",
-                    List.of(KakaoSkillResponse.Button.webLink("제품 등록하러 가기", webAppPath("/products/new")))
+                    List.of(KakaoSkillResponse.Button.webLink("제품 등록하러 가기", webAppPath("/products/new"))),
+                    thumbnailImageUrl(null)
                 )
             );
         }
@@ -508,7 +515,9 @@ public class KakaoChatbotService {
             builder.append('\n');
         }
 
-        return new SkillResult(getUser(userId), builder.toString().trim());
+        return new SkillResult(
+            getUser(userId), builder.toString().trim(), null, firstProductImage(products)
+        );
     }
 
     private Optional<KakaoChatbotUser> findActiveChatbotUser(String botUserKey) {
@@ -518,7 +527,8 @@ public class KakaoChatbotService {
         return kakaoChatbotUserRepository.findByBotUserKeyAndActiveTrue(botUserKey);
     }
 
-    private String summarizeUnits(Long userId, String title, UnitPredicate predicate) {
+    private SkillResult summarizeUnits(User user, String title, UnitPredicate predicate) {
+        Long userId = user.getId();
         List<ProductUnit> units = productUnitRepository.findByProductUserId(userId)
             .stream()
             .filter(predicate::matches)
@@ -527,7 +537,7 @@ public class KakaoChatbotService {
             .toList();
 
         if (units.isEmpty()) {
-            return title + "이(가) 없어요.";
+            return new SkillResult(user, title + "이(가) 없어요.");
         }
 
         StringBuilder builder = new StringBuilder(title).append('\n');
@@ -544,7 +554,26 @@ public class KakaoChatbotService {
                 .append(")")
                 .append('\n');
         }
-        return builder.toString().trim();
+        String thumbnailImageUrl = units.stream()
+            .map(unit -> unit.getProduct().getImageUrl())
+            .filter(StringUtils::hasText)
+            .findFirst()
+            .orElse(null);
+        return new SkillResult(user, builder.toString().trim(), null, thumbnailImageUrl);
+    }
+
+    private String firstProductImage(List<Product> products) {
+        return products.stream()
+            .map(Product::getImageUrl)
+            .filter(StringUtils::hasText)
+            .findFirst()
+            .orElse(null);
+    }
+
+    private String thumbnailImageUrl(String productImageUrl) {
+        return StringUtils.hasText(productImageUrl)
+            ? productImageUrl
+            : webAppPath("/beautyshelf-chatbot-fallback.png");
     }
 
     private boolean isExpiring(ProductUnit unit) {
@@ -648,9 +677,13 @@ public class KakaoChatbotService {
         return value.substring(0, maxLength);
     }
 
-    private record SkillResult(User user, String text, KakaoSkillResponse response) {
+    private record SkillResult(User user, String text, KakaoSkillResponse response, String thumbnailImageUrl) {
         private SkillResult(User user, String text) {
-            this(user, text, null);
+            this(user, text, null, null);
+        }
+
+        private SkillResult(User user, String text, KakaoSkillResponse response) {
+            this(user, text, response, null);
         }
     }
 

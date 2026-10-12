@@ -23,6 +23,7 @@ import { SignupPage } from './pages/SignupPage';
 import { StatisticsPage } from './pages/StatisticsPage';
 import { ProductUsageResultsPage } from './pages/ProductUsageResultsPage';
 import { TermsConsentPage } from './pages/TermsConsentPage';
+import { LegalPage } from './pages/LegalPage';
 import { AdminCategoriesPage } from './pages/AdminCategoriesPage';
 import { AdminDashboardPage } from './pages/AdminDashboardPage';
 import { AdminUserDetailPage } from './pages/AdminUserDetailPage';
@@ -40,6 +41,8 @@ export default function App() {
       <Routes>
         <Route element={<LoginPage />} path="/login" />
         <Route element={<SignupPage />} path="/signup" />
+        <Route element={<LegalPage document="terms" />} path="/terms" />
+        <Route element={<LegalPage document="privacy" />} path="/privacy" />
         <Route element={<FindIdPage />} path="/find-id" />
         <Route element={<FindPasswordPage />} path="/find-password" />
         <Route element={<ResetPasswordPage />} path="/reset-password" />

@@ -191,8 +191,90 @@ body:has(.figma-shell) .custom-select__menu--portal .custom-select__option.is-se
 .figma-shell .notification-popover__footer button { min-height: 0; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; color: #7c3aed; font-size: 12px; font-weight: 600; }
 .figma-shell .notification-popover__footer button:hover { background: transparent; color: #5b21b6; transform: none; }
 .figma-shell .notification-popover__footer button:disabled { color: #a8a29e; cursor: default; opacity: 1; }
-.figma-shell .app-footer-frame { margin: 0 0 0 var(--ui-sidebar-width); width: auto; }
-.figma-shell .app-footer { border-radius: 0; box-shadow: none; border: 0; border-top: 1px solid var(--ui-border-soft); }
+.figma-shell .app-footer-frame {
+  width: 100%;
+  min-height: 0;
+  margin: 0;
+  padding: 52px clamp(24px, 4vw, 56px) 44px calc(var(--ui-sidebar-width) + clamp(24px, 4vw, 56px));
+  background: var(--ui-bg);
+}
+@media (min-width: 1024px) {
+  .figma-shell:has(.dashboard-page) .app-footer-frame { padding-top: 36px; }
+}
+.figma-shell .app-footer,
+.figma-shell .app-footer.is-expanded {
+  width: 100%;
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 26px 0 0;
+  border: 0;
+  border-top: 1px solid var(--ui-border);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.site-footer { max-width: 1080px; margin: 0 auto; font-family: var(--ui-font); }
+.site-footer__summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 6px;
+}
+.site-footer__summary strong { color: var(--ui-primary); font: italic 24px/1.2 var(--ui-display); }
+.site-footer__summary span {
+  grid-column: 1;
+  color: var(--ui-muted);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.65;
+  overflow: visible;
+  text-align: left;
+  text-overflow: clip;
+  white-space: normal;
+}
+.site-footer__summary small {
+  grid-column: 1;
+  margin-top: 6px;
+  color: var(--ui-muted);
+  font-size: 11px;
+  font-weight: 400;
+  white-space: normal;
+}
+.site-footer__details {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 28px;
+  max-width: 840px;
+  margin-top: 28px;
+}
+.figma-shell .app-footer.is-expanded .site-footer__details { padding-top: 0; }
+.site-footer__details div { align-content: start; gap: 6px; min-width: 0; }
+.site-footer__details strong {
+  color: var(--ui-text);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .12em;
+}
+.site-footer__details a {
+  display: flex;
+  align-items: center;
+  min-height: 30px;
+  width: fit-content;
+  max-width: 100%;
+  padding: 2px 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--ui-muted);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.5;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.site-footer__details a:hover { color: var(--ui-primary-hover); text-decoration: underline; text-underline-offset: 3px; }
+.site-footer__details a:focus-visible { color: var(--ui-primary-hover); text-decoration: underline; text-underline-offset: 3px; outline: 2px solid var(--ui-primary); outline-offset: 3px; }
 
 /* Dark navigation surrounds the existing light admin page bodies. */
 .figma-shell.admin-shell-page { --admin-ui-bg: #fafaf9; background: var(--admin-ui-bg); }
@@ -223,10 +305,17 @@ body:has(.figma-shell) .custom-select__menu--portal .custom-select__option.is-se
   .figma-shell :is(.app-sidebar__drawer-close, .admin-sidebar__drawer-close, .app-topbar__mobile-leading, .admin-topbar__menu-button) { display: flex; }
   .figma-shell :is(.app-sidebar__drawer-close, .admin-sidebar__drawer-close, .app-topbar__menu-button, .admin-topbar__menu-button) { align-items: center; justify-content: center; width: 36px; height: 36px; min-height: 36px; padding: 8px; border: 0; border-radius: 8px; background: transparent; color: #78716c; }
   .figma-shell :is(.app-topbar__mobile-brand, .admin-topbar__mobile-brand) { display: none; }
-  .figma-shell .app-footer-frame { margin-left: 0; }
+  .figma-shell .app-footer-frame { padding: 40px 24px 36px; }
+  .site-footer__details { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 36px; max-width: 560px; }
   .figma-shell :is(.app-sidebar__drawer-close, .app-topbar__menu-button, .app-topbar__icon-button) { width: 44px; height: 44px; min-height: 44px; padding: 12px; }
 }
 @media (max-width: 639px) {
+  .figma-shell .app-footer-frame { padding: 32px 16px 30px; }
+  .figma-shell .app-footer, .figma-shell .app-footer.is-expanded { padding-top: 22px; }
+  .site-footer__summary { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .site-footer__summary small { grid-column: 1; grid-row: auto; align-self: auto; white-space: normal; }
+  .site-footer__details { gap: 20px 18px; margin-top: 24px; }
+  .site-footer__details a { min-height: 44px; }
   .figma-shell :is(.app-topbar, .admin-topbar) { gap: 8px; padding: 8px 16px; }
   .figma-shell .app-topbar__search { order: 4; flex: 1 0 100%; max-width: none; margin: 0; }
   .figma-shell .app-topbar__add-label { display: none; }

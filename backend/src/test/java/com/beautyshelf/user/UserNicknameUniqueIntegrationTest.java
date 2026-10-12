@@ -19,7 +19,6 @@ class UserNicknameUniqueIntegrationTest {
     void databaseRejectsDuplicateNicknameAndKeepsLegacyNullPersonalFields() {
         User first = users.saveAndFlush(new User("first@example.test", "encoded", "Same", LoginType.LOCAL));
         assertThat(first.getName()).isNull();
-        assertThat(first.getGender()).isNull();
 
         assertThatThrownBy(() -> users.saveAndFlush(
             new User("second@example.test", "encoded", "Same", LoginType.LOCAL)

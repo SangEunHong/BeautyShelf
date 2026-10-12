@@ -9,6 +9,8 @@ import { findId, sendEmailLookupCode, sendPasswordResetCode, verifyEmailLookupCo
 import { SignupPage } from './SignupPage';
 import { FindPasswordPage } from './FindPasswordPage';
 import { FindIdPage } from './FindIdPage';
+import { TermsConsentPage } from './TermsConsentPage';
+import App from '../App';
 
 vi.mock('../api/authApi', () => ({
   signup: vi.fn(), getKakaoLoginUrl: vi.fn(),
@@ -48,9 +50,9 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-async function render(page: 'signup' | 'recovery' | 'lookup') {
+async function render(page: 'signup' | 'recovery' | 'lookup' | 'terms') {
   await act(async () => {
-    root?.render(<MemoryRouter>{page === 'signup' ? <SignupPage /> : page === 'lookup' ? <FindIdPage /> : <FindPasswordPage />}</MemoryRouter>);
+    root?.render(<MemoryRouter>{page === 'signup' ? <SignupPage /> : page === 'lookup' ? <FindIdPage /> : page === 'terms' ? <TermsConsentPage /> : <FindPasswordPage />}</MemoryRouter>);
   });
 }
 
@@ -113,12 +115,11 @@ test('submit 시 비밀번호와 기존 필수 필드를 검증한다', async ()
   expect(signup).not.toHaveBeenCalled();
 });
 
-test('이름·성별·닉네임 중복확인과 기존 이메일 인증을 마친 뒤 정상 submit 가능', async () => {
+test('이름·닉네임 중복확인과 기존 이메일 인증을 마친 뒤 성별 없이 정상 submit 가능', async () => {
   await render('signup');
   await fill('input[autocomplete="nickname"]', '테스트');
   await click('중복 확인');
   await fill('input[autocomplete="name"]', '테스트 사용자');
-  await act(async () => input('input[value="MALE"]').click());
   await fill('input[type="email"]', 'qa@example.test');
   await click('인증번호 받기');
   await fill('input[aria-label="이메일 인증번호"]', '123456');
@@ -133,8 +134,9 @@ test('이름·성별·닉네임 중복확인과 기존 이메일 인증을 마�
   await click('회원가입');
   expect(signup).toHaveBeenCalledOnce();
   expect(signup).toHaveBeenCalledWith(expect.objectContaining({
-    name: '테스트 사용자', gender: 'MALE', nickname: '테스트',
+    name: '테스트 사용자', nickname: '테스트',
   }));
+  expect(signup).toHaveBeenCalledWith(expect.not.objectContaining({ gender: expect.anything() }));
 });
 
 test('닉네임 수정 후 이전 중복확인 성공은 무효화된다', async () => {
@@ -147,6 +149,67 @@ test('닉네임 수정 후 이전 중복확인 성공은 무효화된다', async
   await click('회원가입');
   expect(container.textContent).toContain('닉네임 중복 확인을 완료해주세요.');
   expect(signup).not.toHaveBeenCalled();
+});
+
+test('회원가입 약관 전체보기는 세 문서를 한 모달에 표시하고 동의 상태를 변경하지 않는다', async () => {
+  await render('signup');
+  expect(container.textContent).toContain('[필수] 개인정보 수집·이용 동의');
+  expect(container.textContent).not.toContain('개인정보 처리방침 동의');
+  expect(container.querySelector('a[href="/privacy"]')).toBeNull();
+  expect(container.querySelectorAll('button[aria-label="약관 전체보기"]')).toHaveLength(1);
+  const checkboxes = container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]');
+  await click('약관 전체보기');
+  for (const content of ['제11조 책임의 범위', '개인정보 수집·이용 동의', '현재 마케팅 메시지 발송 기능은 운영하지 않습니다.']) {
+    expect(container.querySelector('dialog[open]')?.textContent).toContain(content);
+  }
+  await click('확인');
+  expect(container.querySelector('dialog')).toBeNull();
+  expect([...checkboxes].every((checkbox) => !checkbox.checked)).toBe(true);
+  await click('약관 전체보기');
+  await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="문서 닫기"]')?.click());
+  expect([...checkboxes].every((checkbox) => !checkbox.checked)).toBe(true);
+
+  await act(async () => checkboxes[0].click());
+  expect([...checkboxes].every((checkbox) => checkbox.checked)).toBe(true);
+  await act(async () => checkboxes[3].click());
+  expect(checkboxes[1].checked && checkboxes[2].checked && !checkboxes[3].checked).toBe(true);
+  expect(checkboxes[0].checked).toBe(false);
+});
+
+test('선택 마케팅에 동의하지 않아도 회원가입 요청에 false가 전달된다', async () => {
+  await render('signup');
+  await fill('input[autocomplete="nickname"]', '테스트');
+  await click('중복 확인');
+  await fill('input[autocomplete="name"]', '테스트 사용자');
+  await fill('input[type="email"]', 'qa@example.test');
+  await click('인증번호 받기');
+  await fill('input[aria-label="이메일 인증번호"]', '123456');
+  await click('인증 확인');
+  await fill(password, 'valid123!');
+  await fill(password, 'valid123!', 1);
+  const checkboxes = container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]');
+  await act(async () => checkboxes[1].click());
+  await act(async () => checkboxes[2].click());
+  await click('회원가입');
+  expect(signup).toHaveBeenCalledWith(expect.objectContaining({
+    termsAgreed: true, privacyAgreed: true, marketingAgreed: false,
+  }));
+});
+
+test('카카오 신규 사용자 약관 화면도 동일한 수집·이용 동의 문서를 사용한다', async () => {
+  await render('terms');
+  expect(container.textContent).toContain('개인정보 수집·이용 동의');
+  await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="개인정보 수집·이용 동의 보기"]')?.click());
+  expect(container.querySelector('dialog[open]')?.textContent).toContain('카카오 사용자 식별자');
+});
+
+test.each(['/terms', '/privacy'])('%s는 로그인 없이 공개 문서로 렌더링된다', async (path) => {
+  vi.stubGlobal('scrollTo', vi.fn());
+  window.history.pushState({}, '', path);
+  await act(async () => root?.render(<App />));
+  expect(container.querySelector('h1')?.textContent).toContain(path === '/terms' ? '이용약관' : '개인정보 처리방침');
+  expect(container.textContent).toContain(path === '/terms' ? '제12조 약관 변경' : '정보주체의 권리');
+  window.history.pushState({}, '', '/');
 });
 
 test('이메일 찾기는 이름·닉네임 확인 후 인증 성공 전까지 마스킹 주소만 표시한다', async () => {

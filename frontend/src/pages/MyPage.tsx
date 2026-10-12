@@ -10,6 +10,7 @@ import {
   type NotificationSetting,
   type UserProfile,
 } from '../api/userApi';
+import { checkNickname } from '../api/authApi';
 import { ApiRequestError } from '../api/client';
 import { getSavedUser, logout, updateSavedUser } from '../auth/authStore';
 import { PasswordVisibilityIcon } from '../components/auth/PasswordVisibilityIcon';
@@ -17,20 +18,27 @@ import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
 import { EmptyState } from '../components/ui/EmptyState';
+import { NotificationTimePicker } from '../components/ui/NotificationTimePicker';
 import '../styles/mypage.css';
 import { StatusMessage } from '../components/ui/StatusMessage';
 
 const defaultNotificationSetting: NotificationSetting = {
-  expiryAlertEnabled: true,
   alertTime: '07:00',
   expiredAlertEnabled: true,
-  chatbotAlertEnabled: false,
 };
+
+function isValidNewPassword(password: string) {
+  return password.length >= 8 && password.length <= 100 && /[^A-Za-z0-9]/.test(password);
+}
 
 export function MyPage() {
   const navigate = useNavigate();
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [nickname, setNickname] = useState('');
+  const [checkedNickname, setCheckedNickname] = useState('');
+  const [nicknameCheckState, setNicknameCheckState] = useState<'idle' | 'checking' | 'available' | 'taken' | 'error'>('idle');
+  const [nicknameSubmitted, setNicknameSubmitted] = useState(false);
+  const nicknameCheckVersion = useRef(0);
   const [settings, setSettings] = useState<NotificationSetting>(defaultNotificationSetting);
   const [loading, setLoading] = useState(true);
   const [savingProfile, setSavingProfile] = useState(false);
@@ -40,13 +48,13 @@ export function MyPage() {
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [newPasswordConfirm, setNewPasswordConfirm] = useState('');
+  const [newPasswordTouched, setNewPasswordTouched] = useState(false);
   const [currentPasswordVerified, setCurrentPasswordVerified] = useState(false);
   const [showCurrentPassword, setShowCurrentPassword] = useState(false);
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [showNewPasswordConfirm, setShowNewPasswordConfirm] = useState(false);
   const [verifyingPassword, setVerifyingPassword] = useState(false);
   const [changingPassword, setChangingPassword] = useState(false);
-  const [passwordMessage, setPasswordMessage] = useState('');
   const [passwordError, setPasswordError] = useState('');
   const [withdrawalModalOpen, setWithdrawalModalOpen] = useState(false);
   const [withdrawalConfirmation, setWithdrawalConfirmation] = useState('');
@@ -60,6 +68,31 @@ export function MyPage() {
   const canWithdraw = withdrawalConfirmation === '탈퇴합니다'
     && (!requiresWithdrawalPassword || withdrawalCurrentPassword.length > 0)
     && !withdrawing;
+  const trimmedNickname = nickname.trim();
+  const currentNicknameUnchanged = trimmedNickname === profile?.nickname;
+  const nicknameTooShort = !currentNicknameUnchanged && trimmedNickname.length < 2;
+  const nicknameCheckPassed = nicknameCheckState === 'available' && checkedNickname === trimmedNickname;
+  const nicknameFeedback = nicknameTooShort
+    ? '닉네임은 2글자 이상부터 설정가능합니다.'
+    : nicknameCheckState === 'taken'
+      ? '이미 사용 중인 닉네임입니다.'
+      : nicknameCheckState === 'error'
+        ? '중복 확인에 실패했습니다. 다시 시도해주세요.'
+        : !currentNicknameUnchanged && nicknameCheckPassed
+          ? '사용 가능한 닉네임입니다.'
+          : nicknameSubmitted && !currentNicknameUnchanged && nicknameCheckState !== 'checking'
+            ? '닉네임 중복 확인을 완료해주세요.'
+            : '';
+  const nicknameFeedbackIsError = Boolean(nicknameFeedback) && !nicknameCheckPassed;
+  const newPasswordValid = isValidNewPassword(newPassword);
+  const newPasswordHelp = newPassword.length > 100
+    ? '비밀번호는 100자 이하로 입력해주세요.'
+    : newPasswordValid
+      ? '사용가능한 비밀번호입니다.'
+      : '비밀번호는 8자 이상, 특수문자를 포함해야 합니다.';
+  const passwordMismatch = newPasswordConfirm.length > 0 && newPassword !== newPasswordConfirm;
+  const canChangePassword = currentPasswordVerified && newPasswordValid
+    && newPasswordConfirm.length > 0 && !passwordMismatch && !changingPassword;
 
   function normalizeNotificationSetting(setting: NotificationSetting): NotificationSetting {
     return {
@@ -73,6 +106,8 @@ export function MyPage() {
       .then((response) => {
         setProfile(response);
         setNickname(response.nickname);
+        setCheckedNickname('');
+        setNicknameCheckState('idle');
         setSettings(normalizeNotificationSetting(response.notificationSetting));
       })
       .catch((error) => {
@@ -81,16 +116,56 @@ export function MyPage() {
       .finally(() => setLoading(false));
   }, []);
 
-  async function handleProfileSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setSavingProfile(true);
+  function handleNicknameChange(value: string) {
+    nicknameCheckVersion.current += 1;
+    setNickname(value);
+    setCheckedNickname('');
+    setNicknameCheckState('idle');
+    setNicknameSubmitted(false);
     setMessage('');
     setErrorMessage('');
+  }
+
+  async function handleCheckNickname() {
+    const candidate = nickname.trim();
+    if (candidate === profile?.nickname) return;
+    if (candidate.length < 2 || candidate.length > 30) {
+      setNicknameSubmitted(true);
+      return;
+    }
+
+    const version = ++nicknameCheckVersion.current;
+    setNicknameCheckState('checking');
+    setCheckedNickname('');
+    setNicknameSubmitted(false);
+    try {
+      const response = await checkNickname(candidate);
+      if (version !== nicknameCheckVersion.current) return;
+      setNicknameCheckState(response.available ? 'available' : 'taken');
+      setCheckedNickname(response.available ? candidate : '');
+    } catch {
+      if (version !== nicknameCheckVersion.current) return;
+      setNicknameCheckState('error');
+    }
+  }
+
+  async function handleProfileSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setMessage('');
+    setErrorMessage('');
+    setNicknameSubmitted(true);
+
+    if (!profile || (!currentNicknameUnchanged && (trimmedNickname.length < 2 || !nicknameCheckPassed))) return;
+
+    setSavingProfile(true);
 
     try {
-      const response = await updateUserProfile({ nickname });
+      const response = await updateUserProfile({ nickname: trimmedNickname });
       setProfile(response);
       setNickname(response.nickname);
+      setCheckedNickname('');
+      setNicknameCheckState('idle');
+      setNicknameSubmitted(false);
 
       const savedUser = getSavedUser();
       if (savedUser) {
@@ -105,7 +180,12 @@ export function MyPage() {
 
       setMessage('닉네임이 수정되었습니다.');
     } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : '닉네임 수정에 실패했습니다.');
+      if (error instanceof ApiRequestError && error.code === 'DUPLICATE_NICKNAME') {
+        setNicknameCheckState('taken');
+        setCheckedNickname('');
+      } else {
+        setErrorMessage(error instanceof Error ? error.message : '닉네임 수정에 실패했습니다.');
+      }
     } finally {
       setSavingProfile(false);
     }
@@ -138,7 +218,7 @@ export function MyPage() {
     setCurrentPasswordVerified(false);
     setNewPassword('');
     setNewPasswordConfirm('');
-    setPasswordMessage('');
+    setNewPasswordTouched(false);
     setPasswordError('');
   }
 
@@ -235,7 +315,6 @@ export function MyPage() {
   }, [withdrawalModalOpen, withdrawing]);
 
   async function handleCurrentPasswordVerify() {
-    setPasswordMessage('');
     setPasswordError('');
 
     if (!currentPassword) {
@@ -248,7 +327,6 @@ export function MyPage() {
       const response = await verifyCurrentPassword({ currentPassword });
       if (response.verified) {
         setCurrentPasswordVerified(true);
-        setPasswordMessage('현재 비밀번호가 확인되었습니다.');
       }
     } catch {
       setCurrentPasswordVerified(false);
@@ -260,19 +338,20 @@ export function MyPage() {
 
   async function handlePasswordChange(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setPasswordMessage('');
     setPasswordError('');
 
     if (!currentPasswordVerified) {
       setPasswordError('현재 비밀번호를 확인해주세요.');
       return;
     }
-    if (!newPassword || !/[^A-Za-z0-9]/.test(newPassword) || newPassword.length < 8) {
-      setPasswordError('비밀번호는 8자 이상, 특수문자를 포함해야 합니다.');
+    if (!newPasswordValid) {
+      setPasswordError(newPassword.length > 100
+        ? '비밀번호는 100자 이하로 입력해주세요.'
+        : '비밀번호는 8자 이상, 특수문자를 포함해야 합니다.');
       return;
     }
-    if (newPassword !== newPasswordConfirm) {
-      setPasswordError('새 비밀번호가 일치하지 않습니다.');
+    if (!newPasswordConfirm || passwordMismatch) {
+      setPasswordError('비밀번호가 일치하지 않습니다.');
       return;
     }
     if (newPassword === currentPassword) {
@@ -292,7 +371,7 @@ export function MyPage() {
       if (message.includes('different')) {
         setPasswordError('기존 비밀번호와 다른 비밀번호를 입력해주세요.');
       } else if (message.includes('confirmation')) {
-        setPasswordError('새 비밀번호가 일치하지 않습니다.');
+        setPasswordError('비밀번호가 일치하지 않습니다.');
       } else {
         setPasswordError('비밀번호 변경에 실패했습니다. 다시 시도해주세요.');
       }
@@ -343,7 +422,6 @@ export function MyPage() {
 
           <dl className="account-summary">
             {profile.name && <div><dt>이름</dt><dd>{profile.name}</dd></div>}
-            {profile.gender && <div><dt>성별</dt><dd>{profile.gender === 'MALE' ? '남성' : '여성'}</dd></div>}
             <div>
               <dt>이메일</dt>
               <dd title={profile.email}>{profile.email}</dd>
@@ -359,18 +437,27 @@ export function MyPage() {
           </dl>
 
           <form className="account-form" onSubmit={handleProfileSubmit}>
-            <label>
-              닉네임
-              <input
-                maxLength={30}
-                minLength={2}
-                onChange={(event) => setNickname(event.target.value)}
-                required
-                type="text"
-                value={nickname}
-              />
-            </label>
-            <Button disabled={savingProfile} type="submit">
+            <div className="account-nickname-field">
+              <label htmlFor="profile-nickname">닉네임</label>
+              <div className="account-nickname-row">
+                <input
+                  aria-describedby={nicknameFeedback ? 'profile-nickname-feedback' : undefined}
+                  aria-invalid={nicknameFeedbackIsError}
+                  id="profile-nickname"
+                  maxLength={30}
+                  onChange={(event) => handleNicknameChange(event.target.value)}
+                  type="text"
+                  value={nickname}
+                />
+                <Button disabled={currentNicknameUnchanged || nicknameCheckState === 'checking' || savingProfile}
+                  onClick={handleCheckNickname} variant="secondary">
+                  {nicknameCheckState === 'checking' ? '확인 중' : '중복 확인'}
+                </Button>
+              </div>
+              {nicknameFeedback && <p className={`account-inline-feedback ${nicknameFeedbackIsError ? 'is-error' : 'is-success'}`}
+                id="profile-nickname-feedback" role={nicknameFeedbackIsError ? 'alert' : 'status'}>{nicknameFeedback}</p>}
+            </div>
+            <Button disabled={savingProfile || nicknameCheckState === 'checking'} type="submit">
               {savingProfile ? '저장 중' : '닉네임 저장'}
             </Button>
           </form>
@@ -423,7 +510,13 @@ export function MyPage() {
                     <span className="password-field">
                       <input
                         autoComplete="new-password"
-                        onChange={(event) => setNewPassword(event.target.value)}
+                        aria-describedby="account-new-password-help"
+                        aria-invalid={newPasswordTouched && !newPasswordValid}
+                        onChange={(event) => {
+                          setNewPassword(event.target.value);
+                          setNewPasswordTouched(true);
+                          setPasswordError('');
+                        }}
                         type={showNewPassword ? 'text' : 'password'}
                         value={newPassword}
                       />
@@ -436,7 +529,8 @@ export function MyPage() {
                         <PasswordVisibilityIcon visible={showNewPassword} />
                       </button>
                     </span>
-                    <small>비밀번호는 8자 이상, 특수문자를 포함해야 합니다.</small>
+                    <small className={`account-password-helper${newPasswordTouched ? newPasswordValid ? ' is-success' : ' is-error' : ''}`}
+                      id="account-new-password-help">{newPasswordHelp}</small>
                   </label>
 
                   <label>
@@ -444,7 +538,12 @@ export function MyPage() {
                     <span className="password-field">
                       <input
                         autoComplete="new-password"
-                        onChange={(event) => setNewPasswordConfirm(event.target.value)}
+                        aria-describedby={passwordMismatch ? 'account-password-mismatch' : undefined}
+                        aria-invalid={passwordMismatch}
+                        onChange={(event) => {
+                          setNewPasswordConfirm(event.target.value);
+                          setPasswordError('');
+                        }}
                         type={showNewPasswordConfirm ? 'text' : 'password'}
                         value={newPasswordConfirm}
                       />
@@ -457,15 +556,16 @@ export function MyPage() {
                         <PasswordVisibilityIcon visible={showNewPasswordConfirm} />
                       </button>
                     </span>
+                    {passwordMismatch && <small className="account-inline-feedback is-error" id="account-password-mismatch"
+                      role="alert">비밀번호가 일치하지 않습니다.</small>}
                   </label>
 
-                  <Button disabled={changingPassword} type="submit">
+                  <Button disabled={!canChangePassword} type="submit">
                     {changingPassword ? '변경 중' : '비밀번호 변경'}
                   </Button>
                 </>
               )}
 
-              {passwordMessage && <p className="account-password-message is-success">{passwordMessage}</p>}
               {passwordError && <p className="account-password-message is-error">{passwordError}</p>}
             </form>
           )}
@@ -477,20 +577,13 @@ export function MyPage() {
               <h2>앱 알림</h2>
               <p>보유 제품의 기한을 기준으로 D-90, D-60, D-30, D-7, D-Day에 알림을 만들어요.</p>
             </div>
-            <Badge tone={settings.expiryAlertEnabled ? 'success' : 'neutral'}>
-              {settings.expiryAlertEnabled ? '알림 사용' : '알림 꺼짐'}
-            </Badge>
           </div>
 
           <form className="account-form" onSubmit={handleSettingsSubmit}>
-            <label className="account-toggle">
-              <input
-                checked={settings.expiryAlertEnabled}
-                onChange={(event) => updateSetting('expiryAlertEnabled', event.target.checked)}
-                type="checkbox"
-              />
-              <span>유통기한 알림을 받을게요</span>
-            </label>
+            <div className="account-notification-info">
+              <strong>기한 알림</strong>
+              <p>D-90, D-60, D-30, D-7, D-Day에 자동으로 알려드려요.</p>
+            </div>
 
             <label className="account-toggle">
               <input
@@ -498,29 +591,14 @@ export function MyPage() {
                 onChange={(event) => updateSetting('expiredAlertEnabled', event.target.checked)}
                 type="checkbox"
               />
-              <span>기한이 지난 제품 알림을 받을게요</span>
+              <span><strong>기한 경과 후 관리 알림</strong><small>기한이 지난 제품을 알려드리고, 필요한 경우 계속 사용할지 결정할 수 있도록 안내해요.</small></span>
             </label>
 
-            <label className="account-time">
-              알림 받을 시간
-              <input
-                onChange={(event) => updateSetting('alertTime', event.target.value)}
-                required
-                step={60}
-                type="time"
-                value={settings.alertTime}
-              />
+            <div className="account-time">
+              <span>알림 받을 시간</span>
+              <NotificationTimePicker value={settings.alertTime} onChange={(value) => updateSetting('alertTime', value)} />
               <small>기본 알림 시간은 오전 7시예요.</small>
-            </label>
-
-            <label className="account-toggle">
-              <input
-                checked={settings.chatbotAlertEnabled}
-                onChange={(event) => updateSetting('chatbotAlertEnabled', event.target.checked)}
-                type="checkbox"
-              />
-              <span>카카오톡 챗봇 알림 받기</span>
-            </label>
+            </div>
 
             <Button disabled={savingSettings} type="submit">
               {savingSettings ? '저장 중' : '알림 설정 저장'}

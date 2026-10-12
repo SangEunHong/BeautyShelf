@@ -22,7 +22,6 @@ export type SignupRequest = {
   email: string;
   password: string;
   name: string;
-  gender: 'MALE' | 'FEMALE';
   nickname: string;
   termsAgreed: boolean;
   privacyAgreed: boolean;
