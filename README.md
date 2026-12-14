@@ -1,6 +1,8 @@
 # BeautyShelf
 
-> 화장품의 유통기한, 개봉 후 사용기한과 개별 보유 상태를 관리하는 풀스택 웹 애플리케이션입니다.
+**화장품은 한눈에, 사용기한은 놓치지 않게.**
+
+BeautyShelf tracks each bottle separately, so you can see what to use first, what you finished and what you bought again.
 
 ![Java 21](https://img.shields.io/badge/Java-21-007396?logo=openjdk&logoColor=white)
 ![Spring Boot 3.3.5](https://img.shields.io/badge/Spring%20Boot-3.3.5-6DB33F?logo=springboot&logoColor=white)
@@ -9,94 +11,35 @@
 ![React 18](https://img.shields.io/badge/React-18.3-61DAFB?logo=react&logoColor=111827)
 ![TypeScript 5.6](https://img.shields.io/badge/TypeScript-5.6-3178C6?logo=typescript&logoColor=white)
 ![Vite 5](https://img.shields.io/badge/Vite-5.4-646CFF?logo=vite&logoColor=white)
-![Status](https://img.shields.io/badge/status-stabilizing-7C3AED)
 
-## 목차
+[주요 기능](#주요-기능) · [핵심 설계](#핵심-설계) · [로컬 실행](#로컬-실행-방법) · [테스트](#테스트-및-빌드) · [기여 방법](#기여-방법)
 
-- [프로젝트 소개](#프로젝트-소개)
-- [개발 배경](#개발-배경)
-- [주요 기능](#주요-기능)
-- [핵심 설계](#핵심-설계)
-- [이미지 검색 품질 개선](#이미지-검색-품질-개선)
-- [기술 스택](#기술-스택)
-- [시스템 아키텍처](#시스템-아키텍처)
-- [프로젝트 구조](#프로젝트-구조)
-- [주요 API](#주요-api)
-- [로컬 실행 방법](#로컬-실행-방법)
-- [환경변수](#환경변수)
-- [테스트 및 빌드](#테스트-및-빌드)
-- [현재 개발 현황](#현재-개발-현황)
-- [트러블슈팅](#트러블슈팅)
-- [향후 개발 계획](#향후-개발-계획)
+## 같은 세럼 두 병, 서로 다른 사용기한
 
----
+같은 날 구입한 세럼 두 병 중 한 병만 개봉했다면 어떤 제품부터 써야 할까요? BeautyShelf는 실제 보유한 한 병마다 개봉일과 상태를 기록합니다. 대시보드에서 먼저 쓸 제품을 확인하고, 사용을 마치면 사용완료 또는 폐기로 기록할 수 있습니다.
 
-## 프로젝트 소개
+두 병 모두 유통기한이 2027년 12월 31일이고 개봉 후 사용기간이 6개월이라면 기본 정책에 따라 다음과 같이 표시합니다.
 
-BeautyShelf는 여러 화장품의 유통기한과 개봉 후 사용기한을 한곳에서 관리하는 서비스입니다. 사용자는 보유 제품을 미개봉, 사용 중, 사용완료, 폐기 상태로 관리하고 대시보드와 알림에서 먼저 사용해야 할 제품을 확인할 수 있습니다.
+| 보유분 | 개봉일 | 권장 사용기한 | 적용 기준 |
+| --- | --- | --- | --- |
+| 사용 중인 세럼 | 2027-04-10 | **2027-10-10** | 개봉일로부터 6개월 |
+| 미개봉 세럼 | — | **2027-12-31** | 포장에 표시된 유통기한 |
 
-같은 제품을 여러 개 보유하더라도 각 보유분의 유통기한과 개봉일은 서로 다를 수 있습니다. 브랜드, 제품명, 카테고리와 같은 공통 정보는 `Product`에서 관리하고, 유통기한, 개봉일, 사용 상태와 보관 위치는 `ProductUnit`에서 개별 관리하도록 설계했습니다.
-
-일반 로그인과 카카오 로그인, 제품 관리, 기한 계산, 알림, 통계, 카카오톡 챗봇과 관리자 기능을 제공합니다. 제품 등록 과정에서는 카카오 이미지 검색 결과를 필터링해 최대 3개의 후보를 제공하고, 사용자가 입력한 외부 이미지 주소도 안전하게 검증합니다.
-
-## 개발 배경
-
-화장품은 용기에 표시된 유통기한뿐 아니라 개봉 후 사용 가능 기간도 함께 고려해야 합니다. 같은 제품을 여러 개 구입하면 각 제품의 유통기한과 개봉 시점이 달라지고, 보유량이 많아질수록 어떤 제품을 먼저 사용해야 하는지 직접 비교하기 어려워집니다.
-
-BeautyShelf는 다음과 같은 불편을 줄이기 위해 개발했습니다.
-
-- 제품 공통 정보와 실제 보유 제품을 분리해 동일 제품을 개별 관리합니다.
-- 유통기한과 개봉일을 바탕으로 실제 권장 사용기한과 D-Day를 계산합니다.
-- 기한이 임박하거나 만료된 제품을 대시보드와 알림에서 빠르게 찾습니다.
-- 브랜드와 제품명으로 대표 이미지 후보를 검색해 등록 과정을 단순화합니다.
-- 사용완료, 폐기와 명시적 재구매 기록을 제품 화면과 통계에 연결합니다.
-
----
+[기한 계산 코드](backend/src/main/java/com/beautyshelf/product/ProductExpirationCalculator.java)와 [경계값 테스트](backend/src/test/java/com/beautyshelf/product/ProductExpirationCalculatorTest.java)에서 날짜별 동작을 확인할 수 있습니다.
 
 ## 주요 기능
 
-### 사용자 및 인증
+| 사용자 작업 | 동작 | 관련 테스트 |
+| --- | --- | --- |
+| 계정 만들기 | 이메일 인증과 약관 동의, 카카오 로그인, 계정 복구를 지원합니다. | [인증 화면](frontend/src/pages/AuthFormUx.test.tsx) |
+| 제품 등록 | 제품 라벨 사진에서 Google Cloud Vision OCR로 입력 후보를 추출합니다. 브랜드와 제품명으로 대표 이미지도 검색할 수 있습니다. | [OCR 파서](backend/src/test/java/com/beautyshelf/ocr/ProductOcrParserTest.java) · [이미지 검색](backend/src/test/java/com/beautyshelf/productimage/KakaoImageSearchProviderTest.java) |
+| 보유분 관리 | 미개봉, 사용 중, 사용완료, 폐기 상태를 개별 관리하고 상태 이력을 남깁니다. | [등록 이벤트](backend/src/test/java/com/beautyshelf/product/AcquisitionEventServiceTest.java) |
+| 기한 확인 | 대시보드에서 우선 사용할 제품을 확인합니다. D-90, D-60, D-30, D-7, D-Day에 앱 알림을 생성합니다. | [알림 생성](backend/src/test/java/com/beautyshelf/notification/NotificationServiceTest.java) |
+| 알림 설정 | 마이페이지에서 알림 시각을 선택합니다. 기한 경과 후 알림과 계속 사용할지 결정하는 안내는 함께 끌 수 있습니다. | [시간 선택기](frontend/src/components/ui/NotificationTimePicker.test.tsx) · [마이페이지](frontend/src/pages/MyPage.test.tsx) |
+| 사용 결과 분석 | 월별·카테고리별 사용 결과와 사용자가 표시한 재구매 제품을 집계합니다. | [통계](backend/src/test/java/com/beautyshelf/statistics/StatisticsServiceTest.java) |
+| 카카오톡에서 조회·등록 | 웹에서 발급받은 6자리 코드로 연결한 뒤 제품 목록, 임박·만료 제품을 조회하거나 간편 등록할 수 있습니다. | [챗봇 명령](backend/src/test/java/com/beautyshelf/chatbot/KakaoChatbotServiceTest.java) |
 
-- 이메일 인증과 약관 동의를 포함한 일반 회원가입을 제공합니다.
-- BCrypt 비밀번호 검증 후 JWT Access Token을 발급합니다.
-- Kakao OAuth 로그인과 기존 계정 연결·해제를 지원합니다.
-- 아이디 찾기, 비밀번호 재설정, 프로필·비밀번호·알림 설정과 회원 탈퇴를 제공합니다.
-- 보호 라우트와 `ADMIN` 권한을 Frontend와 Backend에서 각각 검사합니다.
-
-### 제품과 기한 관리
-
-- 카테고리, 제품 유형, 브랜드, 제품명, 색상·호수, 가격과 메모를 관리합니다.
-- 하나의 Product에 여러 ProductUnit을 연결해 동일 제품을 개별 관리합니다.
-- 각 보유 제품을 미개봉, 사용 중, 사용완료, 폐기 상태로 관리하고 상태 이력을 저장합니다.
-- 개봉일과 개봉 후 사용 가능 개월 수로 개봉 후 만료일을 계산합니다.
-- 유통기한과 개봉 후 만료일 중 더 빠른 날짜를 권장 사용기한으로 사용합니다.
-- 권장 사용기한이 30일 이내면 임박, 이미 지났으면 만료로 표시합니다.
-
-### 이미지 기능
-
-- 브랜드와 제품명으로 Kakao Image Search API를 호출해 최대 3개의 후보를 제공합니다.
-- 출처 신뢰도, 공식몰·상품 페이지 신호, HTTPS, 크기와 비율을 점수에 반영합니다.
-- 블로그, 카페, 뉴스, 커뮤니티와 패션 화보 출처를 제외합니다.
-- HTTP 상태, `Content-Type`, redirect, 응답 크기와 사설 주소를 검증합니다.
-- 원본 이미지가 실패하면 thumbnail URL을 검증합니다.
-- 이미지 파일 자체의 외부 주소를 직접 등록할 수 있습니다. 직접 파일 업로드 기능은 제공하지 않습니다.
-
-### 대시보드·알림·통계
-
-- 대시보드에서 보유 현황, 기한 분포, 우선 사용 제품, 최근 제품과 알림을 제공합니다.
-- 사용자별 설정 시각에 임박·만료 알림을 생성하고 읽음과 사용기한 결정을 관리합니다.
-- 사용완료, 폐기, 재구매 제품 수와 현재 보유 비율을 제공합니다.
-- 제품별, 월별, 카테고리별 사용 결과와 사용율을 표시합니다.
-- 전체 데이터가 없는 상태와 필터 결과만 없는 상태를 구분한 empty state를 제공합니다.
-
-### 재구매·챗봇·관리자
-
-- 구매 날짜나 수량으로 재구매를 추정하지 않고 사용자가 표시한 추가 등록 요청만 재구매로 처리합니다.
-- 웹에서 6자리 코드를 발급하고 카카오톡에 `연결 ABC123` 형식으로 입력해 챗봇 계정을 연결합니다.
-- 챗봇에서 제품 목록, 사용 중, 임박·만료 제품 조회와 간편 등록을 제공합니다.
-- 관리자는 회원 상태, 카테고리와 서비스 지표를 관리합니다.
-
----
+관리자는 회원 상태와 카테고리를 관리하고 서비스 지표와 OCR 사용량을 확인할 수 있습니다.
 
 ## 핵심 설계
 
@@ -111,14 +54,11 @@ BeautyShelf는 다음과 같은 불편을 줄이기 위해 개발했습니다.
 ```text
 개봉 후 만료일 = 개봉일 + 개봉 후 사용 가능 개월 수
 
-기본 권장 사용기한 =
-  개봉 후 만료일이 존재하고 유통기한보다 빠른 경우: 개봉 후 만료일
-  그 외: 유통기한
-
+기본 권장 사용기한 = 유통기한과 개봉 후 만료일 중 존재하는 날짜의 최솟값
 D-Day = 권장 사용기한 - 오늘
 ```
 
-미개봉 제품은 유통기한을 기준으로 계산합니다. 개봉일 또는 개봉 후 사용 개월 수가 없으면 개봉 후 만료일을 만들지 않습니다. D-Day가 0일부터 30일까지면 임박, 0일 미만이면 만료로 분류합니다.
+미개봉 제품은 유통기한을 기준으로 계산합니다. 유통기한을 따르도록 명시한 보유분은 해당 날짜가 있으면 그 값을 우선합니다. 개봉일 또는 개봉 후 사용 개월 수가 없으면 개봉 후 만료일을 만들지 않습니다. D-Day가 0일부터 30일까지면 임박, 0일 미만이면 만료로 분류합니다.
 
 ### 재구매 판정
 
@@ -133,7 +73,9 @@ D-Day = 권장 사용기한 - 오늘
 
 같은 날 여러 번 추가해도 각 요청은 별도 ADDITIONAL 이벤트로 저장합니다. 통계는 조건을 만족하는 서로 다른 Product ID를 집계합니다.
 
----
+### 사용률 계산
+
+사용률은 `사용완료 수 ÷ (사용완료 수 + 폐기 수) × 100`입니다. 아직 결과가 정해지지 않은 미개봉·사용 중 보유분은 제외합니다. 결과가 하나도 없으면 기록 없음으로 표시합니다.
 
 ## 이미지 검색 품질 개선
 
@@ -175,13 +117,13 @@ D-Day = 권장 사용기한 - 오늘
 | Backend | Java 21, Spring Boot 3.3.5 | REST API와 도메인 로직을 구현합니다. |
 | Security | Spring Security, JWT 0.12.6, BCrypt | stateless 인증, 권한과 비밀번호를 보호합니다. |
 | ORM | Spring Data JPA | 엔티티 관계, repository와 projection을 구성합니다. |
-| Database | MySQL, Flyway | 데이터를 저장하고 V1~V22 schema를 관리합니다. |
+| Database | MySQL, Flyway | 데이터를 저장하고 V1–V36 스키마를 관리합니다. |
 | Frontend | React 18.3, TypeScript 5.6, React Router 6 | SPA 화면과 보호 라우트를 구성합니다. |
 | Build | Gradle, Vite 5.4, npm | Backend jar와 Frontend dist를 빌드합니다. |
 | External API | Kakao OAuth, Image Search, Chatbot | 로그인, 이미지 후보와 챗봇을 제공합니다. |
 | Email | Gmail API | 인증 메일을 HTTPS API로 발송합니다. |
 | API Docs | springdoc OpenAPI 2.6 | 개발 환경에서 Swagger UI를 제공합니다. |
-| Test | JUnit 5, Spring Boot Test, Security Test | 서비스, 보안과 migration을 검증합니다. |
+| Test | JUnit 5, Spring Boot Test, Security Test, Vitest, Node.js | 서비스, 보안과 migration을 검증합니다. |
 | Deployment | Docker, Railway, Vercel | Java 21 container와 React SPA 배포를 구성합니다. |
 
 ---
@@ -194,7 +136,9 @@ flowchart LR
     Frontend -->|"Fetch + JWT"| Backend["Spring Boot REST API"]
     Backend --> Security["Spring Security"]
     Backend --> Database[("MySQL")]
-    Backend --> Kakao["Kakao OAuth / Image / Chatbot"]
+    Backend --> Kakao["Kakao OAuth / Image Search"]
+    Chatbot["KakaoTalk Skill"] --> Backend
+    Backend --> OCR["Google Cloud Vision"]
     Backend --> Mail["Gmail API"]
     Scheduler["Notification Scheduler"] --> Database
 ```
@@ -221,13 +165,14 @@ BeautyShelf/
 │  │  ├─ chatbot/         # Kakao 연결과 Skill
 │  │  ├─ dashboard/       # 사용자·관리자 대시보드
 │  │  ├─ notification/    # 알림과 scheduler
+│  │  ├─ ocr/             # 제품 라벨 인식과 사용량 관리
 │  │  ├─ product/         # 제품, 보유 단위, 기한과 상태
 │  │  ├─ productimage/    # Kakao 검색, 출처 정책, URL 검증
 │  │  ├─ security/        # JWT와 Spring Security
 │  │  ├─ statistics/      # 사용 결과 통계
 │  │  ├─ user/            # 사용자·관리자 회원 관리
 │  │  └─ withdrawal/      # 탈퇴와 재가입 유예
-│  ├─ src/main/resources/db/migration/ # Flyway V1~V22
+│  ├─ src/main/resources/db/migration/ # Flyway V1–V36
 │  ├─ src/test/java/
 │  ├─ config/application-secret.yml.example
 │  └─ Dockerfile
@@ -246,25 +191,15 @@ BeautyShelf/
 
 ## 주요 API
 
-| 영역 | Method | Endpoint | 설명 |
-|---|---|---|---|
-| Auth | POST | `/api/auth/signup`, `/login` | 회원가입과 JWT 로그인을 처리합니다. |
-| Auth | POST | `/api/auth/email-verification/send`, `/verify` | 이메일 인증코드를 발송·검증합니다. |
-| Kakao | GET/POST | `/api/auth/kakao/**` | 로그인, callback과 계정 연결을 처리합니다. |
-| Product | POST/GET/PATCH/DELETE | `/api/products/**` | 제품과 보유 단위를 관리합니다. |
-| ProductUnit | PATCH | `/api/product-units/{unitId}/open`, `/finish`, `/discard` | 상태 전이를 처리합니다. |
-| Image | GET/POST | `/api/product-images/**` | 후보 검색과 직접 주소 검증을 처리합니다. |
-| Dashboard | GET | `/api/dashboard` | 보유 현황과 우선 사용 제품을 반환합니다. |
-| Notification | GET/PATCH | `/api/notifications/**` | 알림 조회, 읽음과 기한 결정을 처리합니다. |
-| Statistics | GET | `/api/statistics/**` | 요약·제품·월별·카테고리 통계를 반환합니다. |
-| Chatbot | POST/GET | `/api/chatbot/kakao/**` | 연결 코드, Skill과 채널 URL을 처리합니다. |
-| User | GET/PATCH/POST | `/api/users/me/**` | 프로필, 설정, 비밀번호와 탈퇴를 처리합니다. |
-| Admin | GET/POST/PATCH/DELETE | `/api/admin/**` | 회원, 카테고리와 지표를 관리합니다. |
-| Public | GET | `/api/categories`, `/api/health` | 카테고리와 health 상태를 반환합니다. |
+| 메서드 | 경로 | 동작 |
+| --- | --- | --- |
+| GET | `/api/health` | 서버 상태 확인 |
+| POST | `/api/product-ocr/analyze` | 제품 사진 분석 |
+| GET | `/api/product-images/candidates` | 대표 이미지 후보 최대 3개 검색 |
+| PATCH | `/api/users/me/notification-settings` | 기한 경과 후 알림과 알림 시각 저장 |
+| POST | `/api/chatbot/kakao/connection-code` | 챗봇 연결 코드 발급 |
 
-개발 환경에서는 `http://localhost:8080/swagger-ui.html`에서 상세 API 문서를 제공합니다.
-
----
+전체 API는 로컬 서버 실행 후 [Swagger UI](http://localhost:8080/swagger-ui.html)에서 확인할 수 있습니다.
 
 ## 로컬 실행 방법
 
@@ -279,7 +214,7 @@ BeautyShelf/
 ### 저장소와 데이터베이스
 
 ```bash
-git clone https://github.com/SangEunHong/BeautyShelf.git
+git clone --branch redesign/figma https://github.com/SangEunHong/BeautyShelf.git
 cd BeautyShelf
 ```
 
@@ -291,13 +226,9 @@ CREATE DATABASE beautyshelf
 
 ### Backend 비밀 설정
 
-실제 비밀값은 Git에 저장하지 않습니다.
+[application.yml](backend/src/main/resources/application.yml)을 기준으로 실행 환경에 `DB_USERNAME`, `DB_PASSWORD`, `JWT_SECRET`(최소 32바이트), `ACCOUNT_WITHDRAWAL_HMAC_SECRET`(최소 32자)을 설정합니다. 두 비밀값은 각각 별도로 생성하세요. 기본 DB 주소는 `localhost:3306/beautyshelf`입니다. 처음 실행하면 Flyway가 스키마를 구성하므로 빈 로컬 DB를 사용하세요.
 
-```powershell
-Copy-Item backend/config/application-secret.yml.example backend/config/application-secret.yml
-```
-
-`application-secret.yml`에 local DB, JWT, 계정 탈퇴 HMAC, Kakao와 Gmail API 설정을 입력합니다.
+이메일 인증에는 Gmail API, 라벨 인식에는 Google Cloud Vision, 카카오 연동에는 해당 서비스의 인증 정보가 필요합니다. 외부 연동 없이 시작하려면 [테스트 및 빌드](#테스트-및-빌드)의 단위 테스트를 먼저 실행하세요.
 
 ### Backend 실행
 
@@ -322,7 +253,7 @@ VITE_API_BASE_URL=http://localhost:8080
 
 ```bash
 cd frontend
-npm install
+npm ci
 npm run dev
 ```
 
@@ -340,6 +271,7 @@ Frontend는 기본 Vite 주소인 `http://localhost:5173`에서 실행합니다.
 | `FRONTEND_ORIGIN` | CORS 허용 origin을 설정합니다. |
 | `KAKAO_REST_API_KEY`, `KAKAO_CLIENT_SECRET` | Kakao OAuth와 이미지 검색에 사용합니다. |
 | `KAKAO_REDIRECT_URI` | Kakao callback 주소를 설정합니다. |
+| `KAKAO_CHATBOT_SKILL_SECRET` | 카카오 Skill 요청을 검증합니다. |
 | `KAKAO_CHATBOT_CHANNEL_URL` | 챗봇 채널 주소를 설정합니다. |
 | `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, `GMAIL_REFRESH_TOKEN` | Gmail API OAuth 인증에 사용합니다. |
 | `GMAIL_FROM_EMAIL`, `GMAIL_FROM_NAME` | Gmail API 발신 정보를 설정합니다. |
@@ -353,24 +285,22 @@ Railway 운영 profile은 `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`,
 
 ## 테스트 및 빌드
 
-```powershell
-cd backend
-.\gradlew.bat test
-.\gradlew.bat build
-```
+외부 서비스 설정 없이 기한 계산과 등록 규칙부터 확인하려면 `backend`에서 아래 명령을 실행합니다.
 
 ```powershell
-cd frontend
-npm.cmd run lint
-$env:VITE_API_BASE_URL='https://api.example.com'
-npm.cmd run build
+.\gradlew.bat test --tests '*ProductExpirationCalculatorTest' --tests '*AcquisitionEventServiceTest'
 ```
 
-현재 작업 트리에서 Backend test/build와 Frontend lint/build가 성공합니다. Frontend lint에는 `NotificationContext.tsx`의 Fast Refresh warning 1건이 남아 있으며 오류는 없습니다.
+전체 백엔드 검증에는 `.\gradlew.bat test`와 `.\gradlew.bat build`를 사용합니다. MySQL 통합 테스트는 별도의 일회용 테스트 DB에서만 실행하세요.
 
-Backend에는 인증, 보안, 제품 기한, AcquisitionEvent, 알림, 통계, 챗봇, 이미지 검색과 MySQL migration 테스트를 구성했습니다. Frontend 자동 테스트는 아직 구성하지 않았습니다.
+프론트엔드는 `frontend`에서 Vitest와 Node 테스트를 분리해 실행합니다. 빌드에는 TypeScript 검사도 포함됩니다.
 
----
+```bash
+npx vitest run src
+node --test tests/kakaoOAuthState.test.mjs
+npm run lint
+npm run build
+```
 
 ## 배포 구성
 
@@ -384,73 +314,17 @@ Backend에는 인증, 보안, 제품 기한, AcquisitionEvent, 알림, 통계, �
 
 ---
 
-## 현재 개발 현황
+## 기여 방법
 
-| 영역 | 상태 | 내용 |
-|---|---|---|
-| 인증·사용자 | 일부 보완 | 일반·Kakao 로그인, 복구와 마이페이지를 구현했습니다. 가입 유효시간 검증을 보완할 예정입니다. |
-| 제품·기한 | 완료 | 다중 보유, 상태 전이, 권장 사용기한과 D-Day를 구현했습니다. |
-| 명시적 재구매 | 완료 | ADDITIONAL 이벤트 flag를 제품·unit·통계에 반영합니다. |
-| 이미지 검색 | 개발 중 | 출처 필터와 URL 검증을 구현했으며 단계적 완화를 개선하고 있습니다. |
-| 대시보드·알림·통계 | 완료 | 보유 흐름, 임박 알림과 사용 결과 통계를 제공합니다. |
-| 챗봇·관리자 | 완료 | Kakao 연결·조회와 회원·카테고리 관리를 제공합니다. |
-| Backend 테스트 | 완료 | 현재 test와 build가 성공합니다. |
-| Frontend 테스트 | 미구현 | lint와 build를 사용하며 자동 UI 테스트를 추가할 예정입니다. |
-| 배포 | 준비 | 코드와 문서를 구성했으며 실제 staging 검증이 남아 있습니다. |
+[이슈](https://github.com/SangEunHong/BeautyShelf/issues)에 재현 단계와 기대 결과, 실제 결과를 남겨 주세요. 모바일 문제라면 브라우저와 화면 너비도 알려 주세요. 스크린샷과 로그에서 개인 정보와 인증 정보를 지워 주세요.
 
-현재 `main` 브랜치의 최신 커밋 이후 이미지 검색 단계적 완화, page 2 검색, thumbnail fallback과 기존 선택 이미지 재사용을 미커밋 상태로 개선하고 있습니다.
+처음 기여할 때는 다음과 같이 작은 테스트부터 시작할 수 있습니다.
 
----
+- **기한 계산** — 월말 개봉일과 윤년 등 날짜 경계 조건을 확인합니다.
+- **OCR** — 가상의 제품 라벨로 날짜 표기가 다른 사례를 재현합니다.
+- **모바일 접근성** — 키보드로 시간 선택기를 열고 닫을 때 포커스가 돌아오는지 확인합니다.
 
-## 트러블슈팅
-
-### Spring Bean 생성자 모호성
-
-Railway에서 이미지 검색 client의 운영 생성자와 테스트 생성자 중 Spring이 사용할 생성자를 선택하지 못했습니다. 운영 생성자 하나에만 `@Autowired`를 지정해 context 시작 실패를 해결했습니다.
-
-### 이미지 검색의 화보·뉴스 이미지
-
-편집 매체가 일반 출처로 분류되어 인물·화보 이미지가 노출됐습니다. collection, 사이트명과 host를 함께 정규화하고 편집 매체·커뮤니티 차단과 공식몰 가중치를 적용했습니다.
-
-### 필터 강화 후 후보 부족
-
-품질 기준을 모두 하드 필터로 사용하면서 정상 쇼핑몰 결과까지 제거됐습니다. 보안 조건은 하드 제외로 유지하고 신뢰도·크기·비율은 STRICT, BALANCED, RECOVERY 단계와 점수로 분리했습니다.
-
-### Railway 메일 발송
-
-운영 환경에서 SMTP 연결 대기 후 이메일 인증 요청이 실패한 이력이 있습니다. 현재는 `EmailSender` 인터페이스의 Gmail API 구현체를 사용하며 HTTP 연결·응답 timeout을 적용합니다.
-
-### 챗봇 연결 안내 중복
-
-연결 코드 누락과 미연결 조회 분기에 다른 안내가 하드코딩되어 있었습니다. 공통 연결 안내 메서드를 적용해 `연결 ABC123` 형식을 일관되게 제공합니다.
-
----
-
-## 향후 개발 계획
-
-### 우선순위 높음
-
-- 이메일 인증코드 5분과 인증 완료 후 가입 가능 30분을 Service에서 완전히 분리합니다.
-- 최신 V22 기준의 fresh MySQL migration 통합 테스트를 갱신합니다.
-- 이미지 검색 단계적 완화를 실제 Kakao·CDN 환경에서 검증합니다.
-- 회원가입, 제품 상태 전이, 이미지 선택과 empty state의 Frontend 자동 테스트를 구성합니다.
-- 운영 배포 전 credential 회전 상태와 Git history 공개 정책을 정리합니다.
-
-### 우선순위 중간
-
-- 제품 목록 API를 pagination과 화면용 projection 중심으로 개선합니다.
-- 통계와 상태 로그의 반복 query를 집계 query로 최적화합니다.
-- 공통 Clock과 UTC·Asia/Seoul 시간 정책을 전체 도메인에 적용합니다.
-- 외부 이미지 URL의 지속성을 위해 object storage 또는 proxy/cache 방식을 설계합니다.
-- scheduler와 외부 API 상태를 위한 운영 metrics를 추가합니다.
-
-### 장기 개선
-
-- 신뢰 출처와 브랜드 공식 도메인을 운영 데이터로 관리합니다.
-- 동일 이미지 검색 결과에 짧은 cache를 적용합니다.
-- 사용자 피드백을 바탕으로 우선 사용 추천과 챗봇 등록 흐름을 확장합니다.
-
----
+`redesign/figma`에서 작업 브랜치를 만들고 `redesign/figma`를 대상으로 Pull Request를 열어 주세요. 변경한 동작과 실행한 테스트를 적어 주세요. 외부 API는 모의 응답으로 대체하고 실제 사용자 데이터는 테스트에 사용하지 않습니다.
 
 ## 보안 안내
 
